@@ -72,6 +72,16 @@ locals {
     if contains(local.environments, environment) && arn != ""
   }
 
+  billing_listener_arns = {
+    for environment, arn in var.billing_upstream_listener_arns : environment => arn
+    if contains(local.environments, environment) && arn != ""
+  }
+
+  execution_listener_arns = {
+    for environment, arn in var.execution_upstream_listener_arns : environment => arn
+    if contains(local.environments, environment) && arn != ""
+  }
+
   authorizer_arns = {
     for environment, arn in var.authorizer_arns : environment => arn
     if contains(local.environments, environment) && arn != ""
@@ -81,6 +91,34 @@ locals {
     for environment, arn in var.grafana_listener_arns : environment => arn
     if contains(local.environments, environment) && arn != ""
   }
+
+  billing_route_patterns = toset([
+    "ANY /admin/services",
+    "ANY /admin/services/{proxy+}",
+    "ANY /admin/parts",
+    "ANY /admin/parts/{proxy+}",
+    "PATCH /v1/work-orders/{id}/estimate/{estimateId}/{action}",
+    "PATCH /v1/me/work-orders/{id}/estimate/{estimateId}/{action}",
+  ])
+
+  execution_route_patterns = toset([
+    "ANY /execution",
+    "ANY /execution/{proxy+}",
+    "GET /admin/parts/{id}/stock",
+    "PATCH /admin/parts/{id}/stock",
+  ])
+
+  billing_route_keys = toset(flatten([
+    for environment in keys(local.billing_listener_arns) : [
+      for route_key in local.billing_route_patterns : "${environment}|${route_key}"
+    ]
+  ]))
+
+  execution_route_keys = toset(flatten([
+    for environment in keys(local.execution_listener_arns) : [
+      for route_key in local.execution_route_patterns : "${environment}|${route_key}"
+    ]
+  ]))
 
   public_route_keys = toset(flatten([
     for environment in keys(local.upstream_urls) : [
@@ -168,6 +206,44 @@ resource "aws_apigatewayv2_integration" "cluster" {
   }
 }
 
+resource "aws_apigatewayv2_integration" "billing" {
+  for_each = local.billing_listener_arns
+
+  api_id             = aws_apigatewayv2_api.main[each.key].id
+  integration_type   = "HTTP_PROXY"
+  integration_method = "ANY"
+  integration_uri    = each.value
+  connection_type    = "VPC_LINK"
+  connection_id      = aws_apigatewayv2_vpc_link.cluster.id
+  request_parameters = {
+    "overwrite:path" = "$request.path"
+  }
+  timeout_milliseconds = 29000
+
+  lifecycle {
+    prevent_destroy = true
+  }
+}
+
+resource "aws_apigatewayv2_integration" "execution" {
+  for_each = local.execution_listener_arns
+
+  api_id             = aws_apigatewayv2_api.main[each.key].id
+  integration_type   = "HTTP_PROXY"
+  integration_method = "ANY"
+  integration_uri    = each.value
+  connection_type    = "VPC_LINK"
+  connection_id      = aws_apigatewayv2_vpc_link.cluster.id
+  request_parameters = {
+    "overwrite:path" = "$request.path"
+  }
+  timeout_milliseconds = 29000
+
+  lifecycle {
+    prevent_destroy = true
+  }
+}
+
 resource "aws_apigatewayv2_route" "cluster" {
   for_each = local.upstream_urls
 
@@ -203,8 +279,30 @@ resource "aws_apigatewayv2_route" "public" {
 
   api_id             = aws_apigatewayv2_api.main[split("|", each.key)[0]].id
   route_key          = split("|", each.key)[1]
-  target             = "integrations/${aws_apigatewayv2_integration.cluster[split("|", each.key)[0]].id}"
+  target             = "integrations/${split("|", each.key)[1] == "POST /v1/public/work-orders/estimate-decisions/{token}" && contains(keys(local.billing_listener_arns), split("|", each.key)[0]) ? aws_apigatewayv2_integration.billing[split("|", each.key)[0]].id : aws_apigatewayv2_integration.cluster[split("|", each.key)[0]].id}"
   authorization_type = "NONE"
+}
+
+resource "aws_apigatewayv2_route" "billing" {
+  for_each = local.billing_route_keys
+
+  api_id             = aws_apigatewayv2_api.main[split("|", each.key)[0]].id
+  route_key          = split("|", each.key)[1]
+  target             = "integrations/${aws_apigatewayv2_integration.billing[split("|", each.key)[0]].id}"
+  authorization_type = "CUSTOM"
+  authorizer_id      = aws_apigatewayv2_authorizer.jwt[split("|", each.key)[0]].id
+  depends_on         = [aws_lambda_permission.gateway_authorizer]
+}
+
+resource "aws_apigatewayv2_route" "execution" {
+  for_each = local.execution_route_keys
+
+  api_id             = aws_apigatewayv2_api.main[split("|", each.key)[0]].id
+  route_key          = split("|", each.key)[1]
+  target             = "integrations/${aws_apigatewayv2_integration.execution[split("|", each.key)[0]].id}"
+  authorization_type = "CUSTOM"
+  authorizer_id      = aws_apigatewayv2_authorizer.jwt[split("|", each.key)[0]].id
+  depends_on         = [aws_lambda_permission.gateway_authorizer]
 }
 
 resource "aws_apigatewayv2_integration" "grafana" {

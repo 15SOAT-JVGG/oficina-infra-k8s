@@ -7,19 +7,32 @@ import sys
 def validate(plan, environment):
     allowed = {
         f'aws_apigatewayv2_integration.cluster["{environment}"]',
+        f'aws_apigatewayv2_integration.billing["{environment}"]',
+        f'aws_apigatewayv2_integration.execution["{environment}"]',
         f'aws_apigatewayv2_integration.grafana["{environment}"]',
         f'aws_apigatewayv2_route.cluster["{environment}"]',
         f'aws_apigatewayv2_route.root["{environment}"]',
         f'aws_apigatewayv2_authorizer.jwt["{environment}"]',
         f'aws_lambda_permission.gateway_authorizer["{environment}"]',
+        "aws_ecr_repository.billing",
+        "aws_ecr_lifecycle_policy.billing",
+        "aws_ecr_repository.execution",
+        "aws_ecr_lifecycle_policy.execution",
     }
     invalid = []
     for change in plan.get("resource_changes", []):
         address = change["address"]
         actions = change["change"]["actions"]
+        if address in {"aws_ecr_repository.billing", "aws_ecr_repository.execution"} and "delete" in actions:
+            invalid.append(f"{address}: ECR repositories must not be deleted or replaced")
+            continue
         if actions == ["no-op"]:
             continue
         if address.startswith(f'aws_apigatewayv2_route.public["{environment}|'):
+            continue
+        if address.startswith(f'aws_apigatewayv2_route.billing["{environment}|'):
+            continue
+        if address.startswith(f'aws_apigatewayv2_route.execution["{environment}|'):
             continue
         if address.startswith(f'aws_apigatewayv2_route.grafana["{environment}|'):
             continue

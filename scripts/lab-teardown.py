@@ -21,12 +21,16 @@ STATES = {
         'aws_security_group.database', 'aws_vpc_security_group_ingress_rule.postgres_from_vpc'},
     'oficina-infra-k8s/terraform.tfstate': {
         'aws_apigatewayv2_api.main', 'aws_apigatewayv2_authorizer.jwt',
-        'aws_apigatewayv2_integration.cluster', 'aws_apigatewayv2_integration.grafana',
-        'aws_apigatewayv2_route.cluster', 'aws_apigatewayv2_route.grafana',
+        'aws_apigatewayv2_integration.cluster', 'aws_apigatewayv2_integration.billing',
+        'aws_apigatewayv2_integration.execution', 'aws_apigatewayv2_integration.grafana',
+        'aws_apigatewayv2_route.billing', 'aws_apigatewayv2_route.cluster',
+        'aws_apigatewayv2_route.execution', 'aws_apigatewayv2_route.grafana',
         'aws_apigatewayv2_route.public', 'aws_apigatewayv2_route.root',
         'aws_apigatewayv2_stage.default', 'aws_apigatewayv2_vpc_link.cluster',
         'aws_cloudwatch_log_group.api_gateway_access', 'aws_ecr_lifecycle_policy.app',
-        'aws_ecr_repository.app', 'aws_eks_addon.metrics_server', 'aws_eks_cluster.main',
+        'aws_ecr_lifecycle_policy.billing', 'aws_ecr_lifecycle_policy.execution',
+        'aws_ecr_repository.app', 'aws_ecr_repository.billing', 'aws_ecr_repository.execution',
+        'aws_eks_addon.metrics_server', 'aws_eks_cluster.main',
         'aws_eks_node_group.main', 'aws_lambda_permission.gateway_authorizer',
         'aws_launch_template.nodes', 'aws_route_table.gateway_private',
         'aws_route_table_association.gateway_private', 'aws_security_group.api_gateway_vpc_link',
@@ -114,7 +118,10 @@ def remove_load_balancers():
     arns = []
     for service in owned:
         namespace, name = service['metadata']['namespace'], service['metadata']['name']
-        assert name in ['oficina-mecanica-gateway', 'oficina-monitoring-grafana'], 'Unexpected LoadBalancer Service'
+        assert name in [
+            'oficina-mecanica-gateway', 'oficina-billing', 'oficina-execution',
+            'oficina-monitoring-grafana',
+        ], 'Unexpected LoadBalancer Service'
         hostnames = {x.get('hostname') for x in service.get('status', {}).get('loadBalancer', {}).get('ingress', [])}
         lbs = aws('elbv2', 'describe-load-balancers')['LoadBalancers']
         arns += [lb['LoadBalancerArn'] for lb in lbs if lb['DNSName'] in hostnames]

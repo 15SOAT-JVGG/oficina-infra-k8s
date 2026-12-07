@@ -45,7 +45,7 @@ configuração: a promoção entre branches funciona como esteira de aprovação
 | `aws_eks_addon` (metrics-server) | Métricas de CPU/memória para o HPA. |
 | `aws_subnet.gateway_private` + `aws_route_table.gateway_private` | Duas subnets sem rota para Internet para os NLBs internos e o VPC Link, sem alterar as subnets públicas já usadas pelo node group. |
 | `aws_apigatewayv2_vpc_link` + security group | Caminho privado do API Gateway para listeners NLB dentro da VPC. |
-| `aws_ecr_repository` | `oficina-app`, mantém as 15 imagens mais recentes. |
+| `aws_ecr_repository` | `oficina-app`, `oficina-billing` e `oficina-execution`; cada repositório mantém as 15 imagens mais recentes. |
 | `aws_apigatewayv2_api` | `oficina-homolog` e `oficina-production`: HTTP API, uma por ambiente. |
 | `aws_apigatewayv2_stage` | Estágio `$default` com auto deploy, throttling e log de acesso em JSON. |
 | `aws_cloudwatch_log_group` | `/aws/apigateway/oficina-<ambiente>`, retenção de 7 dias. |
@@ -94,12 +94,14 @@ flowchart LR
 
 ## API Gateway
 
-É a única entrada pública planejada para a aplicação. O Gateway usa VPC Link para listeners de NLB interno; a rota curinga passa pelo Lambda Authorizer antes do encaminhamento ao cluster:
+É a única entrada pública planejada para os serviços. O Gateway usa VPC Link para listeners de NLB internos; rotas específicas de Billing e Execution têm precedência sobre a rota curinga do OS:
 
 - `POST /v1/auth/customer` vai para a Lambda de autenticação por CPF, que emite o JWT. A rota é criada
   pelo repositório `oficina-lambda-auth`, que usa o id do gateway do seu ambiente (output `api_gateway_ids`).
 - Sem Authorizer: `POST /v1/auth/login`, `POST /v1/worker/login`, links assinados de acompanhamento e decisão de orçamento e endpoints de health existentes.
-- Com Authorizer: `ANY /` e `ANY /{proxy+}`. O Quarkus continua aplicando RBAC e isolamento das OS do cliente.
+- Billing: catálogo (`/admin/services`, `/admin/parts`) e decisões autenticadas de orçamento vão ao listener do Billing; o link de decisão pública continua sem Authorizer. A rota `/admin/parts/{id}/stock` é mais específica e segue para Execution.
+- Execution: `/execution` e `/admin/parts/{id}/stock` vão ao listener do Execution.
+- Com Authorizer: `ANY /` e `ANY /{proxy+}` continuam como fallback para o OS. O Quarkus de cada serviço continua aplicando RBAC.
 - OpenAPI e Swagger ficam públicos em `homolog` por padrão, usando rotas explícitas no Terraform (`/q/openapi`, `/q/swagger-ui` e os assets). `production` continua sem essas exceções. Publicar a documentação não remove o Authorizer das operações da API.
 - Grafana será exposto apenas em `homolog`, em `/observability`, com login próprio obrigatório. Prometheus, Alertmanager, Loki, Tempo e receiver OTLP permanecem sem rota pública.
 - O proxy define `overwrite:path = $request.path` para preservar o caminho completo; query string, corpo e headers seguem pela integração HTTP proxy.
@@ -109,11 +111,13 @@ O ARN do listener NLB interno e o ARN do Authorizer não são fixados no código
 
 ```text
 oficina/config/v1/<homolog|production>/upstream.json
+oficina/config/v1/<homolog|production>/billing-upstream.json
+oficina/config/v1/<homolog|production>/execution-upstream.json
 oficina/config/v1/<homolog|production>/authorizer.json
 oficina/config/v1/homolog/grafana.json
 ```
 
-O contrato `upstream.json` inclui `upstream_url`, `integration_listener_arn` e contexto de ambiente/conta/região. `authorizer.json` contém `lambda_arn`. O contrato opcional `grafana.json` contém `listener_arn` e habilita a rota do Grafana somente depois que o Service interno tem target saudável. Os contratos do ambiente solicitado e o SHA do serviço que iniciou a chamada são validados; ausência de contrato para ambiente já provisionado bloqueia a reconciliação. Um contrato de Gateway antigo pode omitir `integration_listener_arn` durante a etapa de migração; nesse caso a integração legada é preservada até o deploy da aplicação publicar o listener privado.
+O contrato `upstream.json` inclui `upstream_url`, `integration_listener_arn` e contexto de ambiente/conta/região. Billing e Execution publicam os mesmos campos em seus contratos próprios, cada um só depois de confirmar target saudável no NLB. `authorizer.json` contém `lambda_arn`. O contrato opcional `grafana.json` contém `listener_arn` e habilita a rota do Grafana somente depois que o Service interno tem target saudável. Os contratos do ambiente solicitado e o SHA do serviço que iniciou a chamada são validados; ausência de contrato de serviço já roteado bloqueia a reconciliação. Um contrato legado de OS pode omitir `integration_listener_arn` durante a etapa de migração; nesse caso sua integração legada é preservada até o deploy publicar o listener privado.
 
 Após a reconciliação em `homolog`, o workflow reutilizável executa `scripts/api-gateway-authorizer-smoke-test.sh` contra a URL atual do Gateway. Nos Environments `homolog` dos repositórios que chamam esse workflow (`oficina-lambda-auth` e `oficina-app`), configure o secret `AUTHORIZER_TEST_CUSTOMER_CPF` com um cliente sintético e ativo. O teste não imprime CPF nem JWT; o resumo registra somente cenário, código HTTP e request ID. Esse cliente deve permanecer ativo para as execuções seguintes.
 
