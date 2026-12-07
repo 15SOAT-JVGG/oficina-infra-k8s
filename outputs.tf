@@ -18,6 +18,16 @@ output "ecr_repository_url" {
   value       = aws_ecr_repository.app.repository_url
 }
 
+output "billing_ecr_repository_url" {
+  description = "URL do repositório ECR do Billing."
+  value       = aws_ecr_repository.billing.repository_url
+}
+
+output "execution_ecr_repository_url" {
+  description = "URL do repositório ECR do Execution."
+  value       = aws_ecr_repository.execution.repository_url
+}
+
 output "vpc_id" {
   description = "VPC do cluster (a mesma do RDS)."
   value       = data.aws_vpc.default.id

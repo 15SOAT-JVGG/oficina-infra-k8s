@@ -90,7 +90,7 @@ jobs:
           INFRA_REF: ${{ inputs.infra_ref }}
         run: |
           [[ "$ENVIRONMENT" == "homolog" || "$ENVIRONMENT" == "production" ]]
-          [[ "$SOURCE_KIND" == "app" || "$SOURCE_KIND" == "lambda" || "$SOURCE_KIND" == "observability" ]]
+          [[ "$SOURCE_KIND" == "app" || "$SOURCE_KIND" == "billing" || "$SOURCE_KIND" == "execution" || "$SOURCE_KIND" == "lambda" || "$SOURCE_KIND" == "observability" ]]
           [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]
           [[ "$INFRA_REF" =~ ^[0-9a-f]{40}$ ]]
           [[ -n "$AWS_REGION" && -n "$TF_STATE_BUCKET" ]]
