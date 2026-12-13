@@ -28,11 +28,11 @@ initFs:
 
 resources:
   requests:
-    cpu: "2"
-    memory: 10Gi
+    cpu: "1500m"
+    memory: 4Gi
   limits:
-    cpu: "3"
-    memory: 12Gi
+    cpu: "2"
+    memory: 6Gi
 
 persistence:
   enabled: true
