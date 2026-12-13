@@ -92,6 +92,11 @@ locals {
     if contains(local.environments, environment) && arn != ""
   }
 
+  sonarqube_listener_arns = {
+    for environment, arn in var.sonarqube_listener_arns : environment => arn
+    if contains(local.environments, environment) && arn != ""
+  }
+
   billing_route_patterns = toset([
     "ANY /admin/services",
     "ANY /admin/services/{proxy+}",
@@ -142,6 +147,13 @@ locals {
     for environment in keys(local.grafana_listener_arns) : [
       "${environment}|ANY /observability",
       "${environment}|ANY /observability/{proxy+}",
+    ]
+  ]))
+
+  sonarqube_route_keys = toset(flatten([
+    for environment in keys(local.sonarqube_listener_arns) : [
+      "${environment}|ANY /sonarqube",
+      "${environment}|ANY /sonarqube/{proxy+}",
     ]
   ]))
 }
@@ -331,5 +343,34 @@ resource "aws_apigatewayv2_route" "grafana" {
   api_id             = aws_apigatewayv2_api.main[split("|", each.key)[0]].id
   route_key          = split("|", each.key)[1]
   target             = "integrations/${aws_apigatewayv2_integration.grafana[split("|", each.key)[0]].id}"
+  authorization_type = "NONE"
+}
+
+resource "aws_apigatewayv2_integration" "sonarqube" {
+  for_each = local.sonarqube_listener_arns
+
+  api_id             = aws_apigatewayv2_api.main[each.key].id
+  integration_type   = "HTTP_PROXY"
+  integration_method = "ANY"
+  integration_uri    = each.value
+  connection_type    = "VPC_LINK"
+  connection_id      = aws_apigatewayv2_vpc_link.cluster.id
+  request_parameters = {
+    "overwrite:path" = "$request.path"
+  }
+
+  timeout_milliseconds = 29000
+
+  lifecycle {
+    prevent_destroy = true
+  }
+}
+
+resource "aws_apigatewayv2_route" "sonarqube" {
+  for_each = local.sonarqube_route_keys
+
+  api_id             = aws_apigatewayv2_api.main[split("|", each.key)[0]].id
+  route_key          = split("|", each.key)[1]
+  target             = "integrations/${aws_apigatewayv2_integration.sonarqube[split("|", each.key)[0]].id}"
   authorization_type = "NONE"
 }

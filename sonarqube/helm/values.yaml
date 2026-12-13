@@ -1,0 +1,53 @@
+community:
+  enabled: true
+
+sonarWebContext: /sonarqube
+
+service:
+  type: LoadBalancer
+  externalPort: 9000
+  internalPort: 9000
+  annotations:
+    service.beta.kubernetes.io/aws-load-balancer-type: nlb
+    service.beta.kubernetes.io/aws-load-balancer-internal: "true"
+
+nodeSelector:
+  workload: sonarqube
+
+tolerations:
+  - key: workload
+    operator: Equal
+    value: sonarqube
+    effect: NoSchedule
+
+initSysctl:
+  enabled: false
+
+initFs:
+  enabled: false
+
+resources:
+  requests:
+    cpu: "2"
+    memory: 10Gi
+  limits:
+    cpu: "3"
+    memory: 12Gi
+
+persistence:
+  enabled: true
+  storageClass: gp3
+  accessMode: ReadWriteOnce
+  size: 30Gi
+
+jdbcOverwrite:
+  enabled: true
+  jdbcUsername: sonar_admin
+  jdbcSecretName: sonarqube-jdbc
+  jdbcSecretPasswordKey: jdbc-password
+
+monitoringPasscodeSecretName: sonarqube-monitoring
+monitoringPasscodeSecretKey: monitoring-passcode
+
+setAdminPassword:
+  passwordSecretName: sonarqube-admin-password

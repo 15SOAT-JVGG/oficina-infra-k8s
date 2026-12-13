@@ -69,6 +69,10 @@ class ConvergeTests(unittest.TestCase):
             **common,
             "listener_arn": "arn:aws:elasticloadbalancing:us-east-1:123456789012:listener/net/grafana/abc/def",
         }))
+        (d / "sonarqube.json").write_text(json.dumps({
+            **common,
+            "listener_arn": "arn:aws:elasticloadbalancing:us-east-1:123456789012:listener/net/sonarqube/abc/def",
+        }))
         self.env = {**os.environ, "PATH": f"{bindir}:{os.environ['PATH']}", "FAKE_ROOT": str(self.root), "TF_STATE_BUCKET": "bucket", "AWS_REGION": "us-east-1", "CONTRACT_ENVIRONMENT": "homolog", "CONTRACT_SOURCE_KIND": "infra", "CONTRACT_SOURCE_SHA": SHA}
 
     def run_script(self, mode="infra", source_kind=None, **flags):
@@ -102,6 +106,11 @@ class ConvergeTests(unittest.TestCase):
 
     def test_observability_contract_reconciles_grafana_route(self):
         result = self.run_script("reconcile", source_kind="observability")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual((self.count("plans"), self.count("applies")), (1, 1))
+
+    def test_sonarqube_contract_reconciles_protected_route(self):
+        result = self.run_script("reconcile", source_kind="sonarqube")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual((self.count("plans"), self.count("applies")), (1, 1))
 

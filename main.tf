@@ -104,7 +104,7 @@ resource "aws_eks_node_group" "sonarqube" {
   node_role_arn          = data.aws_iam_role.lab.arn
   subnet_ids             = data.aws_subnets.cluster.ids
 
-  instance_types = ["t3.large"]
+  instance_types = ["t3.xlarge"]
   ami_type       = "AL2023_x86_64_STANDARD"
   capacity_type  = "ON_DEMAND"
 
