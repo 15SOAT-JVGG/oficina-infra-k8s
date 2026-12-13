@@ -95,8 +95,19 @@ resource "aws_eks_addon" "metrics_server" {
   depends_on = [aws_eks_node_group.main]
 }
 
-# Observability uses emptyDir in the Learner Lab: IAM does not permit the
-# dedicated EBS CSI workload role. See observability/README.md.
+# EBS CSI uses the shared LabRole because Learner Lab cannot create a dedicated
+# workload role. The node DaemonSet uses host networking to reach IMDS; the
+# cluster's approved metadata hop limit of 2 also exposes node-role credentials
+# to every pod on these nodes. See the Learner Lab documentation.
+resource "aws_eks_addon" "ebs_csi_driver" {
+  cluster_name                = aws_eks_cluster.main.name
+  addon_name                  = "aws-ebs-csi-driver"
+  addon_version               = "v1.69.0-eksbuild.1"
+  configuration_values        = jsonencode({ node = { hostNetwork = true } })
+  resolve_conflicts_on_create = "OVERWRITE"
+
+  depends_on = [aws_eks_node_group.main]
+}
 
 resource "aws_ecr_repository" "app" {
   name                 = var.ecr_repository_name

@@ -65,9 +65,11 @@ ao CloudWatch e secret `GRAFANA_ADMIN_PASSWORD` nos GitHub Environments. O Alert
 destinatários/canal configurados. Os PVCs locais e instâncias únicas atendem a uma demonstração, não
 alta disponibilidade.
 
-Decisões específicas do AWS Academy / Learner Lab: usa a role existente `LabRole` (cluster e nós), não cria IAM,
-usa subnets públicas da VPC padrão (sem NAT Gateway) e restringe o cluster às AZs `us-east-1a/b/c`
-(`us-east-1e` não suporta o control plane do EKS).
+Decisões específicas do AWS Academy / Learner Lab: usa a role existente `LabRole` (cluster, nós e EBS CSI),
+não cria IAM, usa subnets públicas da VPC padrão (sem NAT Gateway) e restringe o cluster às AZs
+`us-east-1a/b/c` (`us-east-1e` não suporta o control plane do EKS). O node group usa IMDS hop limit 2,
+o que torna credenciais da role do node acessíveis a todos os pods. Esta exceção é aceita apenas para o Lab.
+Fora dele, prefira roles de workload isoladas, EBS CSI com host networking e hop limit 1.
 
 ```mermaid
 flowchart LR
