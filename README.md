@@ -13,7 +13,7 @@ Operação, recuperação e histórico do Learner Lab: [docs/LEARNER-LAB-OPERACA
 ## Tecnologias
 
 - Terraform `>= 1.10` e provider AWS `~> 5.80`
-- Amazon EKS (Kubernetes 1.34), node group `t3.medium` (mín. 2, máx. 4)
+- Amazon EKS (Kubernetes 1.34), node group de aplicação `t3.medium` (mín. 2, máx. 4) e node group SonarQube dedicado `t3.large` (1 nó)
 - Amazon ECR com scan on push e política de retenção
 - Add-on `metrics-server` do EKS (necessário para o HPA)
 - Amazon API Gateway (HTTP API) com log de acesso em JSON no CloudWatch
@@ -41,7 +41,8 @@ configuração: a promoção entre branches funciona como esteira de aprovação
 | Recurso | Descrição |
 |---|---|
 | `aws_eks_cluster` | Cluster `oficina`, na VPC padrão (a mesma do RDS), role `LabRole`. |
-| `aws_eks_node_group` | Nós `t3.medium`, mínimo 2 e máximo 4. |
+| `aws_eks_node_group.main` | Nós `t3.medium`, mínimo 2 e máximo 4. |
+| `aws_eks_node_group.sonarqube` | Um nó `t3.large` dedicado, com taint para reservar capacidade ao SonarQube Community Build. |
 | `aws_eks_addon` (metrics-server) | Métricas de CPU/memória para o HPA. |
 | `aws_subnet.gateway_private` + `aws_route_table.gateway_private` | Duas subnets sem rota para Internet para os NLBs internos e o VPC Link, sem alterar as subnets públicas já usadas pelo node group. |
 | `aws_apigatewayv2_vpc_link` + security group | Caminho privado do API Gateway para listeners NLB dentro da VPC. |
@@ -65,9 +66,15 @@ ao CloudWatch e secret `GRAFANA_ADMIN_PASSWORD` nos GitHub Environments. O Alert
 destinatários/canal configurados. Os PVCs locais e instâncias únicas atendem a uma demonstração, não
 alta disponibilidade.
 
-Decisões específicas do AWS Academy / Learner Lab: usa a role existente `LabRole` (cluster e nós), não cria IAM,
-usa subnets públicas da VPC padrão (sem NAT Gateway) e restringe o cluster às AZs `us-east-1a/b/c`
-(`us-east-1e` não suporta o control plane do EKS).
+Decisões específicas do AWS Academy / Learner Lab: usa a role existente `LabRole` (cluster, nós e EBS CSI),
+não cria IAM, usa subnets públicas da VPC padrão (sem NAT Gateway) e restringe o cluster às AZs
+`us-east-1a/b/c` (`us-east-1e` não suporta o control plane do EKS). O node group usa IMDS hop limit 2,
+o que torna credenciais da role do node acessíveis a todos os pods. Esta exceção é aceita apenas para o Lab.
+Fora dele, prefira roles de workload isoladas, EBS CSI com host networking e hop limit 1.
+
+O bootstrap dos nós configura `vm.max_map_count=524288` e `fs.file-max=131072` para o Elasticsearch
+embarcado do SonarQube. O node group SonarQube acrescenta custo contínuo de uma instância `t3.large`;
+ele permanece em execução durante o laboratório para suportar PVCs e o serviço de análise.
 
 ```mermaid
 flowchart LR

@@ -56,8 +56,9 @@ Alertas são consultáveis no Grafana/Prometheus/Alertmanager; não foi configur
 
 ## Limites conhecidos do ambiente acadêmico
 
-- Observabilidade usa emptyDir: histórico de métricas/logs/traces é volátil. EBS CSI
-  não foi novamente aplicado após os bloqueios IAM do Academy.
+- Observabilidade ainda usa emptyDir: histórico de métricas/logs/traces é volátil. Em 13/12/2026,
+  EBS CSI foi ativado com a `LabRole` compartilhada e o teste de provisionamento/persistência gp3
+  passou após recriação do pod. A configuração de observabilidade ainda precisa migrar para PVC.
 - Os 503 da carga antiga não foram reproduzidos no teste aprovado de 704 tentativas;
   isso comprova aquela janela e carga limitada, sem afirmar capacidade ilimitada ou uma causa única.
 - O SMTP é sandbox e pode recusar entregas por limite/indisponibilidade. Essas falhas

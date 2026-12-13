@@ -53,6 +53,12 @@ resource "aws_eks_cluster" "main" {
 resource "aws_launch_template" "nodes" {
   name_prefix = "${var.cluster_name}-nodes-"
   user_data   = base64encode(file("${path.module}/scripts/node-user-data.mime"))
+
+  metadata_options {
+    http_endpoint               = "enabled"
+    http_tokens                 = "required"
+    http_put_response_hop_limit = 2
+  }
 }
 
 resource "aws_eks_node_group" "main" {
@@ -87,16 +93,65 @@ resource "aws_eks_node_group" "main" {
   }
 }
 
+# SonarQube Community Build needs at least 4 GiB RAM and Elasticsearch host
+# tuning. Keep it on a dedicated t3.large so it cannot evict application pods.
+resource "aws_eks_node_group" "sonarqube" {
+  cluster_name           = aws_eks_cluster.main.name
+  node_group_name_prefix = "${var.cluster_name}-sonarqube-"
+  node_role_arn          = data.aws_iam_role.lab.arn
+  subnet_ids             = data.aws_subnets.cluster.ids
+
+  instance_types = ["t3.large"]
+  ami_type       = "AL2023_x86_64_STANDARD"
+  capacity_type  = "ON_DEMAND"
+
+  launch_template {
+    id      = aws_launch_template.nodes.id
+    version = aws_launch_template.nodes.latest_version
+  }
+
+  scaling_config {
+    min_size     = 1
+    desired_size = 1
+    max_size     = 1
+  }
+
+  labels = {
+    workload = "sonarqube"
+  }
+
+  taint {
+    key    = "workload"
+    value  = "sonarqube"
+    effect = "NO_SCHEDULE"
+  }
+
+  update_config {
+    max_unavailable = 1
+  }
+}
+
 # Fornece as métricas de CPU/memória consumidas pelo HPA (`kubectl top` e autoscaling/v2).
 resource "aws_eks_addon" "metrics_server" {
   cluster_name = aws_eks_cluster.main.name
   addon_name   = "metrics-server"
 
-  depends_on = [aws_eks_node_group.main]
+  depends_on = [aws_eks_node_group.main, aws_eks_node_group.sonarqube]
 }
 
-# Observability uses emptyDir in the Learner Lab: IAM does not permit the
-# dedicated EBS CSI workload role. See observability/README.md.
+# EBS CSI uses the shared LabRole because Learner Lab cannot create a dedicated
+# workload role. The node DaemonSet uses host networking to reach IMDS; the
+# cluster's approved metadata hop limit of 2 also exposes node-role credentials
+# to every pod on these nodes. See the Learner Lab documentation.
+resource "aws_eks_addon" "ebs_csi_driver" {
+  cluster_name                = aws_eks_cluster.main.name
+  addon_name                  = "aws-ebs-csi-driver"
+  addon_version               = "v1.69.0-eksbuild.1"
+  configuration_values        = jsonencode({ node = { hostNetwork = true } })
+  resolve_conflicts_on_create = "OVERWRITE"
+
+  depends_on = [aws_eks_node_group.main, aws_eks_node_group.sonarqube]
+}
 
 resource "aws_ecr_repository" "app" {
   name                 = var.ecr_repository_name

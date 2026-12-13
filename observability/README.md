@@ -27,17 +27,18 @@ considerado acessível somente pelo Prometheus até essa validação.
 
 Os tamanhos e réplicas são uma configuração inicial, não um sizing aprovado. O cluster usa nós
 `t3.medium`; medir requests/limits e PVCs em homologação antes de confiar na retenção ou alertas.
-No Learner Lab, a stack usa `emptyDir`: a política do Lab bloqueia criar a role
-IAM dedicada do EBS CSI e alterar trust/permissões da LabRole. O add-on sem identidade
-ficava em CREATE_FAILED e os PVCs nunca eram provisionados. O recurso Terraform do
-add-on foi retirado; a recuperação controlada recusa remover o add-on se houver um
-PVC de observabilidade com volume atribuído e permite somente sua remoção no plano.
+Em 13/12/2026, o addon EBS CSI `v1.69.0-eksbuild.1` foi ativado com a `LabRole` compartilhada,
+`hostNetwork` no DaemonSet e StorageClass `gp3` criptografada. Um volume de 1 GiB foi provisionado,
+montado e leu o mesmo arquivo após remover e recriar o pod. A configuração do addon ainda precisa
+ser reconciliada pelo Terraform. O hop limit 2 permite que qualquer pod do node acesse credenciais
+da role compartilhada; não considerar isso isolamento entre workloads.
+
+A stack de observabilidade continua usando `emptyDir` até que seus charts sejam migrados para PVCs.
 
 **Histórico de métricas, logs, traces e alterações manuais no Grafana pode ser perdido
 quando os pods forem recriados.** Dashboards e datasources versionados são reprovisionados.
-Esta configuração serve à demonstração acadêmica, sem garantia de retenção durável.
-Para persistência, configurar uma role EBS CSI com permissões adequadas antes de
-reativar PVCs gp3. A StorageClass existente e PVCs pendentes são preservados na recuperação.
+Esta configuração serve à demonstração acadêmica, sem garantia de retenção durável. A StorageClass
+`gp3` está disponível para workloads que tenham PVCs versionados e sizing compatível.
 
 ## Aplicação manual e serializada
 

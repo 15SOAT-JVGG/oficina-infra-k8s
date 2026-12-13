@@ -17,6 +17,13 @@ Content-Type: text/x-shellscript
 #!/bin/bash
 set -euo pipefail
 
+# Elasticsearch embedded in SonarQube Community Build requires these host limits.
+cat >/etc/sysctl.d/99-sonarqube.conf <<'SYSCTL'
+vm.max_map_count=524288
+fs.file-max=131072
+SYSCTL
+sysctl --system
+
 # LabRole cannot call DescribeInstances. Read the same private DNS name from
 # instance metadata and keep the existing EC2_LINUX access-entry identity.
 token=$(curl -fsS -X PUT -H 'X-aws-ec2-metadata-token-ttl-seconds: 60' http://169.254.169.254/latest/api/token)
