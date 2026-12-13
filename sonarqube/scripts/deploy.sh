@@ -19,6 +19,26 @@ diagnose_sonarqube_failure() {
   trap - ERR
   echo "SonarQube deployment failed; collecting sanitized workload status." >&2
   helm list --namespace sonarqube --output table || true
+  helm history sonarqube --namespace sonarqube --max 10 || true
+  helm status sonarqube --namespace sonarqube || true
+  kubectl get nodes -o json | jq -r '.items[] | [
+    .metadata.name,
+    (.metadata.labels.workload // "-"),
+    ((.spec.taints // []) | map(.key + "=" + (.value // "") + ":" + .effect) | join(",")),
+    .status.capacity.cpu,
+    .status.allocatable.cpu,
+    .status.capacity.memory,
+    .status.allocatable.memory
+  ] | @tsv' || true
+  kubectl get pod sonarqube-sonarqube-0 --namespace sonarqube -o json | jq '{
+    nodeName: .spec.nodeName,
+    nodeSelector: .spec.nodeSelector,
+    tolerations: .spec.tolerations,
+    requests: [.spec.containers[] | {name, resources: .resources}],
+    phase: .status.phase,
+    conditions: .status.conditions,
+    containerStatuses: [.status.containerStatuses[]? | {name, ready, restartCount, state}]
+  }' || true
   kubectl get pods,deployments,statefulsets,services,persistentvolumeclaims \
     --namespace sonarqube --output wide || true
   kubectl get events --namespace sonarqube --sort-by=.lastTimestamp | tail -30 || true
