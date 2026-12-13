@@ -53,6 +53,15 @@ resource "aws_eks_cluster" "main" {
 resource "aws_launch_template" "nodes" {
   name_prefix = "${var.cluster_name}-nodes-"
   user_data   = base64encode(file("${path.module}/scripts/node-user-data.mime"))
+
+  # No Learner Lab, os serviços não permitem IRSA/Pod Identity dedicadas. A Hop Limit 2
+  # permite que pods usem a LabRole compartilhada; IMDSv2 continua obrigatório.
+  metadata_options {
+    http_endpoint               = "enabled"
+    http_tokens                 = "required"
+    http_put_response_hop_limit = 2
+    instance_metadata_tags      = "disabled"
+  }
 }
 
 resource "aws_eks_node_group" "main" {

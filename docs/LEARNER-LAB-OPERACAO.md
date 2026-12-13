@@ -49,6 +49,17 @@ Consulte os outputs do Terraform para o gateway atual; não trate uma URL de uma
 
 ## Concorrência, recuperação e limites
 
+### Identidade AWS dos pods (homologação)
+
+Na validação de 13/12/2026, o node group ficou `ACTIVE` com dois nós `Ready`. A simulação da
+`LabRole` permitiu `sns:Publish`, `sqs:SendMessage`, `sqs:ReceiveMessage`, `sqs:DeleteMessage` e
+`dynamodb:PutItem`, mas um pod sem credenciais próprias não encontrou credenciais AWS: o IMDSv2
+dos nós estava com `HttpPutResponseHopLimit=1`. Após autorização do responsável, a configuração
+Terraform usa hop limit `2` (tokens IMDSv2 continuam obrigatórios) para permitir o acesso pelos
+pods. Isso expõe a mesma `LabRole` a todos os pods no cluster e **não fornece isolamento IAM por
+serviço**. Não use este padrão como isolamento de produção; substitua por identidade por workload
+quando o ambiente permitir IRSA/Pod Identity e políticas restritas.
+
 A concorrência do GitHub Actions é limitada ao repositório chamador; grupos com o mesmo nome em repositórios diferentes **não** constituem um mutex global. O backend S3 protege cada operação Terraform com lock, mas o lock é liberado entre `plan` e `apply`: o estado ou contratos podem mudar nesse intervalo. A rotina de convergência deste repositório aguarda lock por até 15 minutos por operação, valida os contratos, rejeita mudanças fora do gateway solicitado e recalcula o plano em caso de plano desatualizado ou lock indisponível, com até quatro tentativas. Ela também volta a conferir os contratos antes e depois do apply. Isso reduz falhas e detecta mudanças, mas não cria uma transação atômica entre contratos S3 e Terraform; use execuções sequenciais em mudanças coordenadas e investigue falhas persistentes.
 
 Não remova um lock, edite o state ou execute `destroy` para desbloquear uma pipeline sem antes identificar a execução proprietária e confirmar que ela terminou. Preserve as versões do bucket S3 e a configuração anterior como rollback; restaurar o grupo AL2023 antigo sem o bootstrap corrigido reproduziria a falha. Em uma falha de deploy, mantenha o serviço anterior quando possível, analise eventos e logs do namespace e confirme o resultado antes de reenviar.

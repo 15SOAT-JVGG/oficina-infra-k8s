@@ -66,7 +66,9 @@ destinatários/canal configurados. Os PVCs locais e instâncias únicas atendem 
 alta disponibilidade.
 
 Decisões específicas do AWS Academy / Learner Lab: usa a role existente `LabRole` (cluster e nós), não cria IAM,
-usa subnets públicas da VPC padrão (sem NAT Gateway) e restringe o cluster às AZs `us-east-1a/b/c`
+usa IMDSv2 obrigatório com hop limit 2 para que pods acessem os serviços AWS autorizados à role; como a role é
+compartilhada, este ambiente não isola permissões AWS por serviço. A configuração deve ser revista fora do Lab.
+Usa subnets públicas da VPC padrão (sem NAT Gateway) e restringe o cluster às AZs `us-east-1a/b/c`
 (`us-east-1e` não suporta o control plane do EKS).
 
 ```mermaid
