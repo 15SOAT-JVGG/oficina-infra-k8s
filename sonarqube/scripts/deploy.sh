@@ -75,6 +75,32 @@ kubectl create secret generic sonarqube-monitoring --namespace sonarqube \
 
 helm repo add sonarqube https://SonarSource.github.io/helm-chart-sonarqube --force-update
 helm repo update sonarqube
+
+# A cancelled Helm upgrade can leave an old pending revision that blocks all retries.
+# Remove only that stale Helm metadata record after verifying its type, labels and age;
+# Kubernetes workloads and PVCs are deliberately left untouched.
+if release_status="$(helm status sonarqube --namespace sonarqube --output json 2>/dev/null \
+  | jq -r '.info.status // empty')" && [[ "$release_status" == pending-upgrade ]]; then
+  revision="$(helm status sonarqube --namespace sonarqube --output json | jq -er '.version')"
+  release_secret="sh.helm.release.v1.sonarqube.v${revision}"
+  created_at="$(kubectl get secret "$release_secret" --namespace sonarqube -o json | jq -er \
+    --arg revision "$revision" '
+      select(
+        .type == "helm.sh/release.v1" and
+        .metadata.labels.owner == "helm" and
+        .metadata.labels.name == "sonarqube" and
+        .metadata.labels.status == "pending-upgrade" and
+        .metadata.labels.version == $revision
+      ) | .metadata.creationTimestamp')"
+  age_seconds="$(( $(date -u +%s) - $(date -u -d "$created_at" +%s) ))"
+  if (( age_seconds < 1800 )); then
+    echo "SonarQube Helm upgrade is pending but only ${age_seconds}s old; refusing to clear a possibly active operation." >&2
+    exit 1
+  fi
+  echo "Clearing stale Helm metadata for SonarQube revision $revision (${age_seconds}s old); workload and PVCs remain intact."
+  kubectl delete secret "$release_secret" --namespace sonarqube --wait
+fi
+
 helm upgrade --install sonarqube sonarqube/sonarqube \
   --version "$SONARQUBE_CHART_VERSION" \
   --namespace sonarqube \
