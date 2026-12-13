@@ -126,3 +126,61 @@ resource "aws_ecr_lifecycle_policy" "app" {
     }]
   })
 }
+
+resource "aws_ecr_repository" "billing" {
+  name                 = "oficina-billing"
+  image_tag_mutability = "MUTABLE"
+  force_delete         = true
+
+  image_scanning_configuration {
+    scan_on_push = true
+  }
+}
+
+resource "aws_ecr_lifecycle_policy" "billing" {
+  repository = aws_ecr_repository.billing.name
+
+  policy = jsonencode({
+    rules = [{
+      rulePriority = 1
+      description  = "Mantém apenas as ${var.ecr_images_to_keep} imagens mais recentes"
+      selection = {
+        tagStatus   = "any"
+        countType   = "imageCountMoreThan"
+        countNumber = var.ecr_images_to_keep
+      }
+      action = {
+        type = "expire"
+      }
+    }]
+  })
+}
+
+resource "aws_ecr_repository" "execution" {
+  name                 = "oficina-execution"
+  image_tag_mutability = "MUTABLE"
+  force_delete         = true
+
+  image_scanning_configuration {
+    scan_on_push = true
+  }
+}
+
+resource "aws_ecr_lifecycle_policy" "execution" {
+  repository = aws_ecr_repository.execution.name
+
+  policy = jsonencode({
+    rules = [{
+      rulePriority = 1
+      description  = "Mantém apenas as ${var.ecr_images_to_keep} imagens mais recentes"
+      selection = {
+        tagStatus   = "any"
+        countType   = "imageCountMoreThan"
+        countNumber = var.ecr_images_to_keep
+      }
+      action = {
+        type = "expire"
+      }
+    }]
+  })
+}

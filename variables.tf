@@ -92,6 +92,34 @@ variable "app_upstream_listener_arns" {
   }
 }
 
+variable "billing_upstream_listener_arns" {
+  description = "ARN do listener NLB interno do Billing por ambiente, publicado em billing-upstream.json."
+  type        = map(string)
+  default     = {}
+
+  validation {
+    condition = alltrue([
+      for environment, arn in var.billing_upstream_listener_arns :
+      !contains(["homolog", "production"], environment) || arn == "" || can(regex("^arn:[^:]+:elasticloadbalancing:[^:]+:[0-9]{12}:listener/net/.+$", arn))
+    ])
+    error_message = "Cada listener de Billing deve ser um ARN NLB válido de homolog ou production."
+  }
+}
+
+variable "execution_upstream_listener_arns" {
+  description = "ARN do listener NLB interno do Execution por ambiente, publicado em execution-upstream.json."
+  type        = map(string)
+  default     = {}
+
+  validation {
+    condition = alltrue([
+      for environment, arn in var.execution_upstream_listener_arns :
+      !contains(["homolog", "production"], environment) || arn == "" || can(regex("^arn:[^:]+:elasticloadbalancing:[^:]+:[0-9]{12}:listener/net/.+$", arn))
+    ])
+    error_message = "Cada listener de Execution deve ser um ARN NLB válido de homolog ou production."
+  }
+}
+
 variable "grafana_listener_arns" {
   description = "ARN do listener NLB interno do Grafana para os ambientes autorizados, vindo do contrato S3 de observabilidade."
   type        = map(string)

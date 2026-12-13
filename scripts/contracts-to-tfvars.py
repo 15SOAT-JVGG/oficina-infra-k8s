@@ -49,7 +49,7 @@ def load_contract(path: Path, kind: str, environment: str, account_id: str, regi
     if not isinstance(source_sha, str) or not SHA_PATTERN.fullmatch(source_sha):
         fail(f"{path.name}: source_sha deve ser um SHA Git completo de 40 caracteres")
 
-    if kind == "upstream":
+    if kind in ("upstream", "service-upstream"):
         if not isinstance(contract.get("upstream_url"), str) or not URL_PATTERN.fullmatch(
             contract["upstream_url"]
         ):
@@ -59,6 +59,8 @@ def load_contract(path: Path, kind: str, environment: str, account_id: str, regi
             not isinstance(listener_arn, str) or not LISTENER_ARN_PATTERN.fullmatch(listener_arn)
         ):
             fail(f"{path.name}: integration_listener_arn precisa ser um listener NLB interno")
+        if kind == "service-upstream" and not listener_arn:
+            fail(f"{path.name}: serviços Billing/Execution exigem listener NLB interno")
     elif kind == "grafana":
         if not isinstance(contract.get("listener_arn"), str) or not LISTENER_ARN_PATTERN.fullmatch(
             contract["listener_arn"]
@@ -79,7 +81,11 @@ def main() -> None:
     parser.add_argument("--account-id", required=True)
     parser.add_argument("--region", required=True)
     parser.add_argument("--environment", choices=ENVIRONMENTS, required=True)
-    parser.add_argument("--source-kind", choices=("app", "lambda", "infra", "observability"), required=True)
+    parser.add_argument(
+        "--source-kind",
+        choices=("app", "billing", "execution", "lambda", "infra", "observability"),
+        required=True,
+    )
     parser.add_argument("--source-sha", required=True)
     parser.add_argument("--state-resources-file", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
@@ -103,6 +109,10 @@ def main() -> None:
                 "aws_lambda_permission.gateway_authorizer",
                 "aws_apigatewayv2_integration.grafana",
                 "aws_apigatewayv2_route.grafana",
+                "aws_apigatewayv2_integration.billing",
+                "aws_apigatewayv2_route.billing",
+                "aws_apigatewayv2_integration.execution",
+                "aws_apigatewayv2_route.execution",
             )
         ):
             routed_environments.add(environment)
@@ -111,14 +121,47 @@ def main() -> None:
     upstream_listener_arns = {}
     authorizers = {}
     grafana_listeners = {}
+    billing_listeners = {}
+    execution_listeners = {}
+    billing_routed_environments = set()
+    execution_routed_environments = set()
+    for environment in ENVIRONMENTS:
+        if any(
+            address.startswith(prefix) and f'["{environment}' in address
+            for address in state_resources
+            for prefix in (
+                "aws_apigatewayv2_integration.billing",
+                "aws_apigatewayv2_route.billing",
+            )
+        ):
+            billing_routed_environments.add(environment)
+        if any(
+            address.startswith(prefix) and f'["{environment}' in address
+            for address in state_resources
+            for prefix in (
+                "aws_apigatewayv2_integration.execution",
+                "aws_apigatewayv2_route.execution",
+            )
+        ):
+            execution_routed_environments.add(environment)
+
     for environment in ENVIRONMENTS:
         base = args.contracts_dir / environment
         upstream_path = base / "upstream.json"
         authorizer_path = base / "authorizer.json"
         grafana_path = base / "grafana.json"
+        billing_path = base / "billing-upstream.json"
+        execution_path = base / "execution-upstream.json"
         upstream_exists = upstream_path.is_file()
         authorizer_exists = authorizer_path.is_file()
         grafana_exists = grafana_path.is_file()
+        billing_exists = billing_path.is_file()
+        execution_exists = execution_path.is_file()
+
+        if not billing_exists and environment in billing_routed_environments:
+            fail(f"billing-upstream.json ausente para Billing já roteado em {environment}")
+        if not execution_exists and environment in execution_routed_environments:
+            fail(f"execution-upstream.json ausente para Execution já roteado em {environment}")
 
         if not upstream_exists and not authorizer_exists:
             initial_infrastructure_apply = args.source_kind == "infra" and environment not in routed_environments
@@ -141,14 +184,34 @@ def main() -> None:
             grafana = load_contract(grafana_path, "grafana", environment, args.account_id, args.region)
             grafana_listeners[environment] = grafana["listener_arn"]
 
+        billing = None
+        if billing_exists:
+            billing = load_contract(
+                billing_path, "service-upstream", environment, args.account_id, args.region
+            )
+            billing_listeners[environment] = billing["integration_listener_arn"]
+
+        execution = None
+        if execution_exists:
+            execution = load_contract(
+                execution_path, "service-upstream", environment, args.account_id, args.region
+            )
+            execution_listeners[environment] = execution["integration_listener_arn"]
+
         if environment == args.environment and args.source_kind != "infra":
             if args.source_kind in ("app", "observability") and environment not in upstream_listener_arns:
                 fail(f"upstream.json de {environment} ainda não aponta para um listener NLB interno")
+            if args.source_kind == "billing" and billing is None:
+                fail(f"billing-upstream.json ausente para {environment}")
+            if args.source_kind == "execution" and execution is None:
+                fail(f"execution-upstream.json ausente para {environment}")
             current = {
                 "app": upstream,
+                "billing": billing,
+                "execution": execution,
                 "lambda": authorizer,
                 "observability": grafana if grafana_exists else {},
-            }.get(args.source_kind, upstream)
+            }.get(args.source_kind)
             if not current:
                 fail(f"contrato grafana.json ausente para {environment}")
             if current["source_sha"] != args.source_sha:
@@ -159,6 +222,8 @@ def main() -> None:
             {
                 "app_upstream_urls": upstreams,
                 "app_upstream_listener_arns": upstream_listener_arns,
+                "billing_upstream_listener_arns": billing_listeners,
+                "execution_upstream_listener_arns": execution_listeners,
                 "authorizer_arns": authorizers,
                 "grafana_listener_arns": grafana_listeners,
                 "gateway_contract_account_id": args.account_id,
