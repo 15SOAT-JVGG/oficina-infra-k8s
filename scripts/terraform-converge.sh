@@ -2,11 +2,11 @@
 # Recalculate the shared-state plan after contention or a stale-plan error.
 set -euo pipefail
 : "${TF_STATE_BUCKET:?}" "${AWS_REGION:?}" "${CONTRACT_ENVIRONMENT:?}" "${CONTRACT_SOURCE_KIND:?}" "${CONTRACT_SOURCE_SHA:?}"
-mode="${1:?expected infra or reconcile}"
-[[ "$mode" == infra || "$mode" == reconcile ]] || exit 2
+mode="${1:?expected plan, infra or reconcile}"
+[[ "$mode" == plan || "$mode" == infra || "$mode" == reconcile ]] || exit 2
 [[ "$CONTRACT_ENVIRONMENT" == homolog || "$CONTRACT_ENVIRONMENT" == production ]] || exit 2
 [[ "$CONTRACT_SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]] || exit 2
-[[ "$mode" != infra || "$CONTRACT_SOURCE_KIND" == infra ]] || exit 2
+[[ "$mode" != infra && "$mode" != plan || "$CONTRACT_SOURCE_KIND" == infra ]] || exit 2
 [[ "$mode" != reconcile || "$CONTRACT_SOURCE_KIND" == app || "$CONTRACT_SOURCE_KIND" == billing || "$CONTRACT_SOURCE_KIND" == execution || "$CONTRACT_SOURCE_KIND" == lambda || "$CONTRACT_SOURCE_KIND" == observability ]] || exit 2
 umask 077
 workdir=$(mktemp -d)
@@ -63,6 +63,10 @@ for ((attempt=1; attempt<=max_attempts; attempt++)); do
     echo 'Contratos mudaram durante o plano; refazendo a leitura.' >&2
     ((attempt < max_attempts)) || exit 1
     continue
+  fi
+  if [[ "$mode" == plan ]]; then
+    echo 'Plano revisado; apply não solicitado.'
+    exit 0
   fi
   if terraform apply -input=false -lock-timeout=15m -no-color "$workdir/plan" 2>&1 | tee "$workdir/apply.log"; then
     rm -rf "$workdir/current"

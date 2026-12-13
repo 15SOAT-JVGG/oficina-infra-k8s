@@ -115,6 +115,12 @@ class ConvergeTests(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(self.count("applies"), 1)
 
+    def test_plan_mode_never_applies(self):
+        result = self.run_script("plan")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("apply não solicitado", result.stdout)
+        self.assertEqual((self.count("plans"), self.count("applies")), (1, 0))
+
 
 if __name__ == "__main__":
     unittest.main()
