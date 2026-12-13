@@ -134,6 +134,20 @@ variable "grafana_listener_arns" {
   }
 }
 
+variable "sonarqube_listener_arns" {
+  description = "ARN do listener NLB interno do SonarQube, vindo do contrato S3 do serviço."
+  type        = map(string)
+  default     = {}
+
+  validation {
+    condition = alltrue([
+      for environment, arn in var.sonarqube_listener_arns :
+      !contains(["homolog", "production"], environment) || arn == "" || can(regex("^arn:[^:]+:elasticloadbalancing:[^:]+:[0-9]{12}:listener/net/.+$", arn))
+    ])
+    error_message = "O SonarQube deve usar ARN de listener NLB válido em homolog ou production."
+  }
+}
+
 variable "authorizer_arns" {
   description = "ARN da Lambda Authorizer por ambiente, lido do contrato S3 de authorizer."
   type        = map(string)

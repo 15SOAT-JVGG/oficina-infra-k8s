@@ -13,7 +13,7 @@ Operação, recuperação e histórico do Learner Lab: [docs/LEARNER-LAB-OPERACA
 ## Tecnologias
 
 - Terraform `>= 1.10` e provider AWS `~> 5.80`
-- Amazon EKS (Kubernetes 1.34), node group de aplicação `t3.medium` (mín. 2, máx. 4) e node group SonarQube dedicado `t3.large` (1 nó)
+- Amazon EKS (Kubernetes 1.34), node group de aplicação `t3.medium` (mín. 2, máx. 4) e node group SonarQube dedicado `t3.xlarge` (1 nó)
 - Amazon ECR com scan on push e política de retenção
 - Add-on `metrics-server` do EKS (necessário para o HPA)
 - Amazon API Gateway (HTTP API) com log de acesso em JSON no CloudWatch
@@ -42,7 +42,7 @@ configuração: a promoção entre branches funciona como esteira de aprovação
 |---|---|
 | `aws_eks_cluster` | Cluster `oficina`, na VPC padrão (a mesma do RDS), role `LabRole`. |
 | `aws_eks_node_group.main` | Nós `t3.medium`, mínimo 2 e máximo 4. |
-| `aws_eks_node_group.sonarqube` | Um nó `t3.large` dedicado, com taint para reservar capacidade ao SonarQube Community Build. |
+| `aws_eks_node_group.sonarqube` | Um nó `t3.xlarge` dedicado, com taint para reservar memória ao SonarQube Community Build. |
 | `aws_eks_addon` | metrics-server para HPA e EBS CSI com gp3 persistente. |
 | `aws_subnet.gateway_private` + `aws_route_table.gateway_private` | Duas subnets sem rota para Internet para os NLBs internos e o VPC Link, sem alterar as subnets públicas já usadas pelo node group. |
 | `aws_apigatewayv2_vpc_link` + security group | Caminho privado do API Gateway para listeners NLB dentro da VPC. |
@@ -73,8 +73,22 @@ Usa subnets públicas da VPC padrão (sem NAT Gateway) e restringe o cluster às
 (`us-east-1e` não suporta o control plane do EKS).
 
 O bootstrap dos nós configura `vm.max_map_count=524288` e `fs.file-max=131072` para o Elasticsearch
-embarcado do SonarQube. O node group SonarQube acrescenta custo contínuo de uma instância `t3.large`;
+embarcado do SonarQube. O node group SonarQube acrescenta custo contínuo de uma instância `t3.xlarge`;
 ele permanece em execução durante o laboratório para suportar PVCs e o serviço de análise.
+
+### SonarQube
+
+O workflow manual `.github/workflows/sonarqube.yml`, executado no branch `homolog`, instala o chart
+oficial SonarSource `2026.6.1000` com Community Build, PostgreSQL externo exclusivo criado em
+`oficina-infra-db`, PVC `gp3` de 30 GiB e 10 GiB de memória solicitada (limite 12 GiB). O ambiente
+`homolog` precisa das secrets `SONAR_DB_PASSWORD`, `SONAR_ADMIN_PASSWORD` e
+`SONAR_MONITORING_PASSCODE`; o script cria Kubernetes Secrets e nunca grava seus valores nos arquivos
+versionados. A rota HTTPS `/sonarqube` passa pelo API Gateway até o NLB privado e exige autenticação
+nativa do SonarQube. O workflow verifica o login e a autenticação administrativa depois de publicar a rota.
+
+Community Build analisa o branch principal; não oferece análise nativa de pull requests. Os projetos e
+quality gates bloqueantes nos três serviços, tokens de scanner e teste que prove bloqueio ainda precisam
+ser concluídos antes de encerrar a issue #56.
 
 ```mermaid
 flowchart LR
@@ -122,9 +136,10 @@ oficina/config/v1/<homolog|production>/billing-upstream.json
 oficina/config/v1/<homolog|production>/execution-upstream.json
 oficina/config/v1/<homolog|production>/authorizer.json
 oficina/config/v1/homolog/grafana.json
+oficina/config/v1/homolog/sonarqube.json
 ```
 
-O contrato `upstream.json` inclui `upstream_url`, `integration_listener_arn` e contexto de ambiente/conta/região. Billing e Execution publicam os mesmos campos em seus contratos próprios, cada um só depois de confirmar target saudável no NLB. `authorizer.json` contém `lambda_arn`. O contrato opcional `grafana.json` contém `listener_arn` e habilita a rota do Grafana somente depois que o Service interno tem target saudável. Os contratos do ambiente solicitado e o SHA do serviço que iniciou a chamada são validados; ausência de contrato de serviço já roteado bloqueia a reconciliação. Um contrato legado de OS pode omitir `integration_listener_arn` durante a etapa de migração; nesse caso sua integração legada é preservada até o deploy publicar o listener privado.
+O contrato `upstream.json` inclui `upstream_url`, `integration_listener_arn` e contexto de ambiente/conta/região. Billing e Execution publicam os mesmos campos em seus contratos próprios, cada um só depois de confirmar target saudável no NLB. `authorizer.json` contém `lambda_arn`. Os contratos `grafana.json` e `sonarqube.json` contêm `listener_arn` e habilitam a respectiva rota somente depois que o serviço interno tem target saudável. Os contratos do ambiente solicitado e o SHA do serviço que iniciou a chamada são validados; ausência de contrato de serviço já roteado bloqueia a reconciliação. Um contrato legado de OS pode omitir `integration_listener_arn` durante a etapa de migração; nesse caso sua integração legada é preservada até o deploy publicar o listener privado.
 
 Após a reconciliação em `homolog`, o workflow reutilizável executa `scripts/api-gateway-authorizer-smoke-test.sh` contra a URL atual do Gateway. Nos Environments `homolog` dos repositórios que chamam esse workflow (`oficina-lambda-auth` e `oficina-app`), configure o secret `AUTHORIZER_TEST_CUSTOMER_CPF` com um cliente sintético e ativo. O teste não imprime CPF nem JWT; o resumo registra somente cenário, código HTTP e request ID. Esse cliente deve permanecer ativo para as execuções seguintes.
 
@@ -203,7 +218,8 @@ precisa de evidência de execução e decisão de promoção.
 e [roteiro do vídeo](docs/fase3/ROTEIRO-VIDEO.md).
 
 Homologação: [Swagger](https://dcs5hfax0e.execute-api.us-east-1.amazonaws.com/q/swagger-ui/),
-[OpenAPI](https://dcs5hfax0e.execute-api.us-east-1.amazonaws.com/q/openapi?format=json)
-e [Grafana](https://dcs5hfax0e.execute-api.us-east-1.amazonaws.com/observability/).
+[OpenAPI](https://dcs5hfax0e.execute-api.us-east-1.amazonaws.com/q/openapi?format=json),
+[Grafana](https://dcs5hfax0e.execute-api.us-east-1.amazonaws.com/observability/) e
+[SonarQube](https://dcs5hfax0e.execute-api.us-east-1.amazonaws.com/sonarqube/).
 Os endpoints dependem da sessão/recursos do Learner Lab. O vídeo e a submissão final ainda
 estão pendentes; a matriz registra o que foi efetivamente validado.

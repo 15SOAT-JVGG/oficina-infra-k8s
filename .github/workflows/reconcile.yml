@@ -47,6 +47,8 @@ on:
         required: false
       GRAFANA_ADMIN_PASSWORD:
         required: false
+      SONAR_ADMIN_PASSWORD:
+        required: false
       AUTHORIZER_TEST_CUSTOMER_CPF:
         required: false
 
@@ -90,7 +92,7 @@ jobs:
           INFRA_REF: ${{ inputs.infra_ref }}
         run: |
           [[ "$ENVIRONMENT" == "homolog" || "$ENVIRONMENT" == "production" ]]
-          [[ "$SOURCE_KIND" == "app" || "$SOURCE_KIND" == "lambda" || "$SOURCE_KIND" == "observability" ]]
+          [[ "$SOURCE_KIND" == "app" || "$SOURCE_KIND" == "lambda" || "$SOURCE_KIND" == "observability" || "$SOURCE_KIND" == "sonarqube" ]]
           [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]
           [[ "$INFRA_REF" =~ ^[0-9a-f]{40}$ ]]
           [[ -n "$AWS_REGION" && -n "$TF_STATE_BUCKET" ]]
@@ -143,6 +145,7 @@ jobs:
       JWT_ISSUER: ${{ inputs.jwt_issuer }}
       GATEWAY_URL: ${{ needs.reconcile.outputs.gateway_url }}
       GRAFANA_ADMIN_PASSWORD: ${{ secrets.GRAFANA_ADMIN_PASSWORD }}
+      SONAR_ADMIN_PASSWORD: ${{ secrets.SONAR_ADMIN_PASSWORD }}
     steps:
       - name: Checkout infraestrutura
         uses: actions/checkout@v4
@@ -151,7 +154,7 @@ jobs:
           ref: ${{ inputs.infra_ref }}
 
       - name: Validar fixture de homologação
-        if: inputs.source_kind != 'observability'
+        if: inputs.source_kind != 'observability' && inputs.source_kind != 'sonarqube'
         run: |
           [[ -n "$GATEWAY_URL" ]] || { echo "URL do Gateway ausente após reconciliação." >&2; exit 1; }
           [[ "$AUTHORIZER_TEST_CUSTOMER_CPF" =~ ^[0-9]{11}$ ]] || {
@@ -160,7 +163,7 @@ jobs:
           }
 
       - name: Testar rotas públicas, Authorizer e RBAC
-        if: inputs.source_kind != 'observability'
+        if: inputs.source_kind != 'observability' && inputs.source_kind != 'sonarqube'
         run: scripts/api-gateway-authorizer-smoke-test.sh "$GATEWAY_URL"
 
       - name: Verificar tela de login pública do Grafana
@@ -173,6 +176,37 @@ jobs:
             echo "Login do Grafana retornou HTTP $status pelo API Gateway." >&2
             exit 1
           }
+
+      - name: Verificar SonarQube no Gateway e autenticação administrativa
+        if: inputs.source_kind == 'sonarqube'
+        run: |
+          [[ -n "$GATEWAY_URL" && -n "$SONAR_ADMIN_PASSWORD" ]]
+          status="$(curl --silent --show-error --location --max-redirs 5 --max-time 30 \
+            --output /tmp/sonarqube-login.html --write-out '%{http_code}' \
+            "$GATEWAY_URL/sonarqube/sessions/new")"
+          [[ "$status" == "200" ]] || {
+            echo "Login do SonarQube retornou HTTP $status pelo API Gateway." >&2
+            exit 1
+          }
+          python3 - <<'PYTHON'
+          import base64, json, os, urllib.error, urllib.request
+          base = os.environ['GATEWAY_URL'].rstrip('/') + '/sonarqube'
+          anonymous = urllib.request.Request(base + '/api/users/search?ps=1')
+          try:
+              with urllib.request.urlopen(anonymous, timeout=30) as response:
+                  if response.status == 200:
+                      raise SystemExit('A API de projetos do SonarQube aceitou acesso anônimo.')
+          except urllib.error.HTTPError as error:
+              if error.code not in (401, 403):
+                  raise SystemExit(f'API do SonarQube respondeu HTTP {error.code} sem credenciais.')
+          credential = base64.b64encode(('admin:' + os.environ['SONAR_ADMIN_PASSWORD']).encode()).decode()
+          request = urllib.request.Request(base + '/api/authentication/validate', headers={'Authorization': 'Basic ' + credential})
+          with urllib.request.urlopen(request, timeout=30) as response:
+              payload = json.load(response)
+          if payload.get('valid') is not True:
+              raise SystemExit('SonarQube recusou a credencial administrativa configurada.')
+          print('SonarQube respondeu no Gateway, bloqueou acesso anônimo e autenticou o admin.')
+          PYTHON
 
       - name: Verificar credencial e banco do Grafana sem expor secrets
         if: inputs.source_kind == 'observability'

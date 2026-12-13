@@ -61,7 +61,7 @@ def load_contract(path: Path, kind: str, environment: str, account_id: str, regi
             fail(f"{path.name}: integration_listener_arn precisa ser um listener NLB interno")
         if kind == "service-upstream" and not listener_arn:
             fail(f"{path.name}: serviços Billing/Execution exigem listener NLB interno")
-    elif kind == "grafana":
+    elif kind in ("grafana", "sonarqube"):
         if not isinstance(contract.get("listener_arn"), str) or not LISTENER_ARN_PATTERN.fullmatch(
             contract["listener_arn"]
         ):
@@ -83,7 +83,7 @@ def main() -> None:
     parser.add_argument("--environment", choices=ENVIRONMENTS, required=True)
     parser.add_argument(
         "--source-kind",
-        choices=("app", "billing", "execution", "lambda", "infra", "observability"),
+        choices=("app", "billing", "execution", "lambda", "infra", "observability", "sonarqube"),
         required=True,
     )
     parser.add_argument("--source-sha", required=True)
@@ -109,6 +109,8 @@ def main() -> None:
                 "aws_lambda_permission.gateway_authorizer",
                 "aws_apigatewayv2_integration.grafana",
                 "aws_apigatewayv2_route.grafana",
+                "aws_apigatewayv2_integration.sonarqube",
+                "aws_apigatewayv2_route.sonarqube",
                 "aws_apigatewayv2_integration.billing",
                 "aws_apigatewayv2_route.billing",
                 "aws_apigatewayv2_integration.execution",
@@ -121,10 +123,12 @@ def main() -> None:
     upstream_listener_arns = {}
     authorizers = {}
     grafana_listeners = {}
+    sonarqube_listeners = {}
     billing_listeners = {}
     execution_listeners = {}
     billing_routed_environments = set()
     execution_routed_environments = set()
+    sonarqube_routed_environments = set()
     for environment in ENVIRONMENTS:
         if any(
             address.startswith(prefix) and f'["{environment}' in address
@@ -144,17 +148,28 @@ def main() -> None:
             )
         ):
             execution_routed_environments.add(environment)
+        if any(
+            address.startswith(prefix) and f'["{environment}' in address
+            for address in state_resources
+            for prefix in (
+                "aws_apigatewayv2_integration.sonarqube",
+                "aws_apigatewayv2_route.sonarqube",
+            )
+        ):
+            sonarqube_routed_environments.add(environment)
 
     for environment in ENVIRONMENTS:
         base = args.contracts_dir / environment
         upstream_path = base / "upstream.json"
         authorizer_path = base / "authorizer.json"
         grafana_path = base / "grafana.json"
+        sonarqube_path = base / "sonarqube.json"
         billing_path = base / "billing-upstream.json"
         execution_path = base / "execution-upstream.json"
         upstream_exists = upstream_path.is_file()
         authorizer_exists = authorizer_path.is_file()
         grafana_exists = grafana_path.is_file()
+        sonarqube_exists = sonarqube_path.is_file()
         billing_exists = billing_path.is_file()
         execution_exists = execution_path.is_file()
 
@@ -162,6 +177,8 @@ def main() -> None:
             fail(f"billing-upstream.json ausente para Billing já roteado em {environment}")
         if not execution_exists and environment in execution_routed_environments:
             fail(f"execution-upstream.json ausente para Execution já roteado em {environment}")
+        if not sonarqube_exists and environment in sonarqube_routed_environments:
+            fail(f"sonarqube.json ausente para SonarQube já roteado em {environment}")
 
         if not upstream_exists and not authorizer_exists:
             initial_infrastructure_apply = args.source_kind == "infra" and environment not in routed_environments
@@ -183,6 +200,11 @@ def main() -> None:
         if grafana_exists:
             grafana = load_contract(grafana_path, "grafana", environment, args.account_id, args.region)
             grafana_listeners[environment] = grafana["listener_arn"]
+
+        sonarqube = None
+        if sonarqube_exists:
+            sonarqube = load_contract(sonarqube_path, "sonarqube", environment, args.account_id, args.region)
+            sonarqube_listeners[environment] = sonarqube["listener_arn"]
 
         billing = None
         if billing_exists:
@@ -211,9 +233,10 @@ def main() -> None:
                 "execution": execution,
                 "lambda": authorizer,
                 "observability": grafana if grafana_exists else {},
+                "sonarqube": sonarqube,
             }.get(args.source_kind)
             if not current:
-                fail(f"contrato grafana.json ausente para {environment}")
+                fail(f"contrato {args.source_kind}.json ausente para {environment}")
             if current["source_sha"] != args.source_sha:
                 fail(f"source_sha de {args.source_kind} diverge do contrato de {environment}")
 
@@ -226,6 +249,7 @@ def main() -> None:
                 "execution_upstream_listener_arns": execution_listeners,
                 "authorizer_arns": authorizers,
                 "grafana_listener_arns": grafana_listeners,
+                "sonarqube_listener_arns": sonarqube_listeners,
                 "gateway_contract_account_id": args.account_id,
                 "gateway_contract_region": args.region,
             },

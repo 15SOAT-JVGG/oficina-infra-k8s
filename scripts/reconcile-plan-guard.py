@@ -10,8 +10,10 @@ def validate(plan, environment):
         f'aws_apigatewayv2_integration.billing["{environment}"]',
         f'aws_apigatewayv2_integration.execution["{environment}"]',
         f'aws_apigatewayv2_integration.grafana["{environment}"]',
+        f'aws_apigatewayv2_integration.sonarqube["{environment}"]',
         f'aws_apigatewayv2_route.cluster["{environment}"]',
         f'aws_apigatewayv2_route.root["{environment}"]',
+        f'aws_apigatewayv2_route.sonarqube["{environment}"]',
         f'aws_apigatewayv2_authorizer.jwt["{environment}"]',
         f'aws_lambda_permission.gateway_authorizer["{environment}"]',
         "aws_ecr_repository.billing",
@@ -35,6 +37,8 @@ def validate(plan, environment):
         if address.startswith(f'aws_apigatewayv2_route.execution["{environment}|'):
             continue
         if address.startswith(f'aws_apigatewayv2_route.grafana["{environment}|'):
+            continue
+        if address.startswith(f'aws_apigatewayv2_route.sonarqube["{environment}|'):
             continue
         if address not in allowed:
             invalid.append(f"{address}: {','.join(actions)}")
