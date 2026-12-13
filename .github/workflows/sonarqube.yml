@@ -1,0 +1,74 @@
+name: Deploy SonarQube
+
+on:
+  workflow_dispatch:
+    inputs:
+      target_environment:
+        description: GitHub environment whose AWS credentials will deploy SonarQube
+        required: true
+        type: choice
+        options: [homolog]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: oficina-sonarqube-cluster
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.ref_name == inputs.target_environment
+    environment: ${{ inputs.target_environment }}
+    runs-on: ubuntu-latest
+    outputs:
+      tf_state_bucket: ${{ steps.environment-config.outputs.tf_state_bucket }}
+      aws_region: ${{ steps.environment-config.outputs.aws_region }}
+    env:
+      AWS_REGION: ${{ vars.AWS_REGION || 'us-east-1' }}
+      AWS_ACCESS_KEY_ID: ${{ secrets.HOMOLOG_AWS_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.HOMOLOG_AWS_SECRET_ACCESS_KEY }}
+      AWS_SESSION_TOKEN: ${{ secrets.HOMOLOG_AWS_SESSION_TOKEN }}
+      SONAR_DB_PASSWORD: ${{ secrets.SONAR_DB_PASSWORD }}
+      SONAR_ADMIN_PASSWORD: ${{ secrets.SONAR_ADMIN_PASSWORD }}
+      SONAR_MONITORING_PASSCODE: ${{ secrets.SONAR_MONITORING_PASSCODE }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: azure/setup-helm@v4
+        with:
+          version: v3.17.3
+
+      - name: Validate environment credentials without printing values
+        id: environment-config
+        env:
+          TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
+        run: |
+          [[ -n "$AWS_ACCESS_KEY_ID" && -n "$AWS_SECRET_ACCESS_KEY" && -n "$AWS_SESSION_TOKEN" ]]
+          [[ -n "$SONAR_DB_PASSWORD" && -n "$SONAR_ADMIN_PASSWORD" && -n "$SONAR_MONITORING_PASSCODE" ]]
+          aws sts get-caller-identity --query Account --output text >/dev/null
+          [[ -n "$TF_STATE_BUCKET" ]]
+          aws s3api head-bucket --bucket "$TF_STATE_BUCKET"
+          echo "tf_state_bucket=$TF_STATE_BUCKET" >> "$GITHUB_OUTPUT"
+          echo "aws_region=$AWS_REGION" >> "$GITHUB_OUTPUT"
+
+      - name: Configure Kubernetes access
+        run: aws eks update-kubeconfig --name oficina --region "$AWS_REGION"
+
+      - name: Install SonarQube and publish its protected Gateway contract
+        env:
+          TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
+        run: sonarqube/scripts/deploy.sh
+
+  reconcile_gateway:
+    name: Publish the SonarQube route through API Gateway
+    needs: deploy
+    uses: ./.github/workflows/reconcile.yml
+    with:
+      environment: homolog
+      source_kind: sonarqube
+      source_sha: ${{ github.sha }}
+      infra_ref: ${{ github.sha }}
+      aws_region: ${{ needs.deploy.outputs.aws_region }}
+      tf_state_bucket: ${{ needs.deploy.outputs.tf_state_bucket }}
+    secrets: inherit
