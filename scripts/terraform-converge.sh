@@ -49,6 +49,20 @@ for ((attempt=1; attempt<=max_attempts; attempt++)); do
     --account-id "$account_id" --region "$AWS_REGION" --environment "$CONTRACT_ENVIRONMENT" \
     --source-kind "$CONTRACT_SOURCE_KIND" --source-sha "$CONTRACT_SOURCE_SHA" \
     --state-resources-file "$workdir/resources" --output "$workdir/gateway.tfvars.json"
+  # The EBS CSI add-on was bootstrapped manually in the Learner Lab before
+  # Terraform could manage it. Import only that exact existing add-on during
+  # infrastructure apply; contract reconciliations leave it untouched.
+  if [[ "$mode" == infra ]] && ! grep -Fxq 'aws_eks_addon.ebs_csi_driver' "$workdir/resources"; then
+    if aws eks describe-addon --cluster-name oficina --addon-name aws-ebs-csi-driver >/dev/null 2>&1; then
+      echo 'Importing existing EBS CSI add-on into Terraform state.'
+      terraform import -input=false -no-color aws_eks_addon.ebs_csi_driver oficina:aws-ebs-csi-driver
+      terraform state list > "$workdir/resources"
+      python3 scripts/contracts-to-tfvars.py --contracts-dir "$workdir/contracts" \
+        --account-id "$account_id" --region "$AWS_REGION" --environment "$CONTRACT_ENVIRONMENT" \
+        --source-kind "$CONTRACT_SOURCE_KIND" --source-sha "$CONTRACT_SOURCE_SHA" \
+        --state-resources-file "$workdir/resources" --output "$workdir/gateway.tfvars.json"
+    fi
+  fi
   if ! terraform plan -input=false -lock-timeout=15m -no-color \
       -var-file="$workdir/gateway.tfvars.json" -out="$workdir/plan" 2>&1 | tee "$workdir/plan.log"; then
     if retryable "$workdir/plan.log" && ((attempt < max_attempts)); then continue; fi
