@@ -30,7 +30,7 @@ jobs:
         run: terraform fmt -check -recursive
 
       - name: terraform init
-        run: terraform init -backend=false -input=false
+        run: terraform init -backend=false -input=false -lockfile=readonly
 
       - name: terraform validate
         run: terraform validate
@@ -66,7 +66,7 @@ jobs:
           TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
         run: |
           [[ -n "$TF_STATE_BUCKET" ]] || { echo "Variable TF_STATE_BUCKET ausente" >&2; exit 1; }
-          terraform init -input=false \
+          terraform init -input=false -lockfile=readonly \
             -backend-config="bucket=${TF_STATE_BUCKET}" \
             -backend-config="key=oficina-infra-k8s/terraform.tfstate" \
             -backend-config="region=${AWS_REGION}" \
