@@ -106,6 +106,11 @@ locals {
     "PATCH /v1/me/work-orders/{id}/estimate/{estimateId}/{action}",
   ])
 
+  # Sem JWT: quem chama é o Mercado Pago e o Billing valida a assinatura HMAC.
+  billing_public_route_patterns = toset([
+    "POST /v1/public/payments/mercado-pago/webhook",
+  ])
+
   execution_route_patterns = toset([
     "ANY /execution",
     "ANY /execution/{proxy+}",
@@ -116,6 +121,12 @@ locals {
   billing_route_keys = toset(flatten([
     for environment in keys(local.billing_listener_arns) : [
       for route_key in local.billing_route_patterns : "${environment}|${route_key}"
+    ]
+  ]))
+
+  billing_public_route_keys = toset(flatten([
+    for environment in keys(local.billing_listener_arns) : [
+      for route_key in local.billing_public_route_patterns : "${environment}|${route_key}"
     ]
   ]))
 
@@ -304,6 +315,15 @@ resource "aws_apigatewayv2_route" "billing" {
   authorization_type = "CUSTOM"
   authorizer_id      = aws_apigatewayv2_authorizer.jwt[split("|", each.key)[0]].id
   depends_on         = [aws_lambda_permission.gateway_authorizer]
+}
+
+resource "aws_apigatewayv2_route" "billing_public" {
+  for_each = local.billing_public_route_keys
+
+  api_id             = aws_apigatewayv2_api.main[split("|", each.key)[0]].id
+  route_key          = split("|", each.key)[1]
+  target             = "integrations/${aws_apigatewayv2_integration.billing[split("|", each.key)[0]].id}"
+  authorization_type = "NONE"
 }
 
 resource "aws_apigatewayv2_route" "execution" {
