@@ -40,6 +40,20 @@ quando os pods forem recriados.** Dashboards e datasources versionados são repr
 Esta configuração serve à demonstração acadêmica, sem garantia de retenção durável. A StorageClass
 `gp3` está disponível para workloads que tenham PVCs versionados e sizing compatível.
 
+## Saga entre serviços (Fase 4)
+
+- `servicemonitors/microservices.yaml` coleta Billing e Execution; o OS mantém o próprio ServiceMonitor.
+- `dashboards/saga-overview.json` mostra as OS por estado, os eventos consumidos e as falhas por serviço, a idade das filas,
+  as DLQs e os traces. As filas vêm do CloudWatch; o restante, do Prometheus e do Tempo.
+- `rules/saga-alerts.yaml` alerta sobre falha de consumo, compensação que não conclui, revisão manual e serviço sem coleta.
+  Espera do cliente e do pagamento aparece no painel, mas não gera alerta.
+
+Cada ação HTTP (abertura, envio, decisão) inicia um trace, e o `saga.id` liga todos os traces de uma OS. No Explore do
+Tempo: `{ span.work_order.id = "<id>" }`.
+
+Para testar as regras: `promtool test rules observability/tests/*.test.yaml`. O arquivo `.promtool.yaml` repete as regras
+no formato do Prometheus; altere os dois juntos.
+
 ## Aplicação manual e serializada
 
 O workflow `.github/workflows/observability.yml` é exclusivamente `workflow_dispatch` em `homolog`.
