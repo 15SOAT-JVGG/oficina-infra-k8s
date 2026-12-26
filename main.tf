@@ -2,6 +2,12 @@
 # distintos (`homolog` e `production`), criados pelos manifests do repositório oficina-app.
 # Essa topologia reduz o custo do Learner Lab, já que cada cluster EKS cobra por hora.
 
+locals {
+  availability_zones = length(var.availability_zones) > 0 ? var.availability_zones : [
+    for suffix in ["a", "b", "c"] : "${var.aws_region}${suffix}"
+  ]
+}
+
 data "aws_iam_role" "lab" {
   name = var.lab_role_name
 }
@@ -27,7 +33,7 @@ data "aws_subnets" "cluster" {
 
   filter {
     name   = "availability-zone"
-    values = var.availability_zones
+    values = local.availability_zones
   }
 }
 

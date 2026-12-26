@@ -2,6 +2,9 @@
 
 Alternativa ao Learner Lab, pensada para uma conta no plano gratuito. Os scripts ficam em `scripts/conta-propria/`.
 
+Contas do plano gratuito podem ficar presas a uma região. Se `aws eks list-clusters` falhar por *service control policy*,
+teste outras regiões e use a que responder em `AWS_REGION`, tanto nos scripts quanto nas variables do GitHub.
+
 1. Crie um usuário IAM com chave de acesso (não use a conta root) e configure o `aws` com ele.
 2. Rode `ALERT_EMAIL=voce@exemplo.com scripts/conta-propria/preparar.sh`. Ele cria o bucket `oficina-tfstate-<conta>`,
    a `LabRole`, a role `oficina-deploy` e um alerta de custo. Pode ser repetido.

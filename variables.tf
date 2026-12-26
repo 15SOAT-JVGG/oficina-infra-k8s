@@ -17,9 +17,9 @@ variable "kubernetes_version" {
 }
 
 variable "availability_zones" {
-  description = "AZs usadas pelo cluster. Evita us-east-1e, que não suporta o control plane do EKS."
+  description = "AZs usadas pelo cluster. Vazio usa a, b e c da região; evita us-east-1e, que não suporta o control plane do EKS."
   type        = list(string)
-  default     = ["us-east-1a", "us-east-1b", "us-east-1c"]
+  default     = []
 }
 
 variable "node_instance_types" {

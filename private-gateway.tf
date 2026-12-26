@@ -13,7 +13,7 @@ data "aws_subnet" "all_vpc" {
 }
 
 locals {
-  gateway_private_azs = slice(var.availability_zones, 0, 2)
+  gateway_private_azs = slice(local.availability_zones, 0, 2)
 
   gateway_candidate_cidrs = [
     for index in range(0, 16) : cidrsubnet(data.aws_vpc.default.cidr_block, 4, index)

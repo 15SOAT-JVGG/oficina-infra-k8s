@@ -6,13 +6,14 @@ Requer aws, kubectl e terraform. Use as credenciais da role oficina-deploy, que 
 """
 import argparse
 import json
+import os
 import pathlib
 import subprocess
 import sys
 import tempfile
 import time
 
-REGION = "us-east-1"
+REGION = os.environ.get("AWS_REGION", "us-east-1")
 CLUSTER = "oficina"
 NAMESPACES = {"homolog", "production", "observability", "sonarqube"}
 # Quem depende vem antes: Lambda usa o gateway e o banco; o cluster sai por último.
