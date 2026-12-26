@@ -99,6 +99,8 @@ resource "aws_eks_node_group" "main" {
 # SonarQube Community Build needs at least 4 GiB RAM and Elasticsearch host
 # tuning. Keep it on a dedicated t3.large so it cannot evict application pods.
 resource "aws_eks_node_group" "sonarqube" {
+  count = var.enable_sonarqube ? 1 : 0
+
   cluster_name           = aws_eks_cluster.main.name
   node_group_name_prefix = "${var.cluster_name}-sonarqube-"
   node_role_arn          = data.aws_iam_role.lab.arn
@@ -147,6 +149,8 @@ resource "aws_eks_addon" "metrics_server" {
 # cluster's approved metadata hop limit of 2 exposes node-role credentials to
 # every pod on these nodes. See the Learner Lab documentation.
 resource "aws_eks_addon" "ebs_csi_driver" {
+  count = var.enable_sonarqube ? 1 : 0
+
   cluster_name                = aws_eks_cluster.main.name
   addon_name                  = "aws-ebs-csi-driver"
   addon_version               = "v1.69.0-eksbuild.1"
