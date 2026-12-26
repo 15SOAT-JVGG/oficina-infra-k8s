@@ -32,6 +32,8 @@ def validate(plan, environment):
             continue
         if address.startswith(f'aws_apigatewayv2_route.billing["{environment}|'):
             continue
+        if address.startswith(f'aws_apigatewayv2_route.billing_public["{environment}|'):
+            continue
         if address.startswith(f'aws_apigatewayv2_route.execution["{environment}|'):
             continue
         if address.startswith(f'aws_apigatewayv2_route.grafana["{environment}|'):
