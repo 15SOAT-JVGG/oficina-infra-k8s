@@ -52,10 +52,10 @@ for ((attempt=1; attempt<=max_attempts; attempt++)); do
   # The EBS CSI add-on was bootstrapped manually in the Learner Lab before
   # Terraform could manage it. Import only that exact existing add-on during
   # infrastructure apply; contract reconciliations leave it untouched.
-  if [[ "$mode" == infra ]] && ! grep -Fxq 'aws_eks_addon.ebs_csi_driver' "$workdir/resources"; then
+  if [[ "$mode" == infra ]] && ! grep -Eq '^aws_eks_addon\.ebs_csi_driver(\[0\])?$' "$workdir/resources"; then
     if aws eks describe-addon --cluster-name oficina --addon-name aws-ebs-csi-driver >/dev/null 2>&1; then
       echo 'Importing existing EBS CSI add-on into Terraform state.'
-      terraform import -input=false -no-color aws_eks_addon.ebs_csi_driver oficina:aws-ebs-csi-driver
+      terraform import -input=false -no-color 'aws_eks_addon.ebs_csi_driver[0]' oficina:aws-ebs-csi-driver
       terraform state list > "$workdir/resources"
       python3 scripts/contracts-to-tfvars.py --contracts-dir "$workdir/contracts" \
         --account-id "$account_id" --region "$AWS_REGION" --environment "$CONTRACT_ENVIRONMENT" \

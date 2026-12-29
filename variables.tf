@@ -11,39 +11,45 @@ variable "cluster_name" {
 }
 
 variable "kubernetes_version" {
-  description = "Versão do Kubernetes do cluster EKS."
+  description = "Versão do Kubernetes do EKS. Fora do suporte padrão, o cluster custa seis vezes mais por hora."
   type        = string
-  default     = "1.34"
+  default     = "1.36"
 }
 
 variable "availability_zones" {
-  description = "AZs usadas pelo cluster. Evita us-east-1e, que não suporta o control plane do EKS."
+  description = "AZs usadas pelo cluster. Vazio usa a, b e c da região; evita us-east-1e, que não suporta o control plane do EKS."
   type        = list(string)
-  default     = ["us-east-1a", "us-east-1b", "us-east-1c"]
+  default     = []
 }
 
 variable "node_instance_types" {
-  description = "Tipos de instância do node group (o Learner Lab permite até large)."
+  description = "Tipos de instância do node group. O padrão está entre os elegíveis do plano gratuito da AWS."
   type        = list(string)
-  default     = ["t3.medium"]
+  default     = ["m7i-flex.large"]
 }
 
 variable "node_min_size" {
   description = "Mínimo de nós do node group."
   type        = number
-  default     = 2
+  default     = 1
 }
 
 variable "node_desired_size" {
   description = "Quantidade desejada de nós."
   type        = number
-  default     = 2
+  default     = 1
 }
 
 variable "node_max_size" {
   description = "Máximo de nós (limite do escalonamento do cluster)."
   type        = number
-  default     = 4
+  default     = 2
+}
+
+variable "enable_sonarqube" {
+  description = "Cria o nó dedicado ao SonarQube e o EBS CSI, usado só por ele. Desligado para economizar crédito."
+  type        = bool
+  default     = false
 }
 
 variable "ecr_repository_name" {
