@@ -7,6 +7,7 @@ source "$observability_dir/helm/versions.env"
 
 : "${AWS_REGION:?AWS_REGION is required}"
 : "${GRAFANA_ADMIN_PASSWORD:?Set the protected GRAFANA_ADMIN_PASSWORD GitHub Environment secret}"
+[[ "$AWS_REGION" =~ ^[a-z]{2}(-[a-z]+)+-[0-9]$ ]] || { echo "Invalid AWS region" >&2; exit 2; }
 cluster_name="${EKS_CLUSTER_NAME:-oficina}"
 [[ "$cluster_name" =~ ^[a-zA-Z0-9_-]+$ ]] || { echo "Invalid cluster name" >&2; exit 2; }
 
@@ -52,11 +53,17 @@ trap diagnose_observability_failure ERR
 
 echo "Learner Lab storage: emptyDir; telemetry history is lost when pods are replaced."
 
+# The CloudWatch datasource must query the region where the queues live.
+monitoring_values="$(mktemp)"
+trap 'rm -f "$monitoring_values"' EXIT
+sed "s/defaultRegion: .*/defaultRegion: $AWS_REGION/" \
+  "$observability_dir/helm/kube-prometheus-stack-values.yaml" > "$monitoring_values"
+
 # Install Prometheus Operator first because later app/rule manifests use its CRDs.
 helm upgrade --install oficina-monitoring prometheus-community/kube-prometheus-stack \
   --version "$KUBE_PROMETHEUS_STACK_VERSION" \
   --namespace observability \
-  --values "$observability_dir/helm/kube-prometheus-stack-values.yaml" \
+  --values "$monitoring_values" \
   --set-string "grafana.grafana\\.ini.server.root_url=$grafana_root_url" \
   --wait --timeout 15m --history-max 10
 
@@ -102,6 +109,8 @@ HOMOLOG_API_BASE_URL="$gateway_url" python3 "$observability_dir/scripts/apply-pr
 
 kubectl apply -f "$observability_dir/rules/cluster-alerts.yaml"
 kubectl apply -f "$observability_dir/rules/work-order-alerts.yaml"
+kubectl apply -f "$observability_dir/rules/saga-alerts.yaml"
+kubectl apply -f "$observability_dir/servicemonitors/microservices.yaml"
 kubectl create configmap oficina-cluster-overview-dashboard \
   --namespace observability \
   --from-file=cluster-overview.json="$observability_dir/dashboards/cluster-overview.json" \
@@ -111,6 +120,13 @@ kubectl create configmap oficina-cluster-overview-dashboard \
 kubectl create configmap oficina-api-overview-dashboard \
   --namespace observability \
   --from-file=api-overview.json="$observability_dir/dashboards/api-overview.json" \
+  --dry-run=client -o yaml \
+  | kubectl label --local -f - grafana_dashboard=1 -o yaml \
+  | kubectl apply -f -
+
+kubectl create configmap oficina-saga-overview-dashboard \
+  --namespace observability \
+  --from-file=saga-overview.json="$observability_dir/dashboards/saga-overview.json" \
   --dry-run=client -o yaml \
   | kubectl label --local -f - grafana_dashboard=1 -o yaml \
   | kubectl apply -f -

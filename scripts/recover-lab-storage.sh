@@ -20,7 +20,7 @@ terraform init -input=false -no-color \
 terraform state list > "$workdir/resources"
 for environment in homolog production; do
   mkdir -p "$workdir/contracts/$environment"
-  for kind in upstream authorizer grafana; do
+  for kind in upstream billing-upstream execution-upstream authorizer grafana; do
     key="oficina/config/v1/$environment/$kind.json"
     if aws s3api head-object --bucket "$TF_STATE_BUCKET" --key "$key" >/dev/null 2>"$workdir/head.err"; then
       aws s3 cp "s3://$TF_STATE_BUCKET/$key" "$workdir/contracts/$environment/$kind.json" --only-show-errors
