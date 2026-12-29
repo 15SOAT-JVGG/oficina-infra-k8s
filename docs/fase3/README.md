@@ -1,8 +1,23 @@
 # Fase 3 - documentação da Oficina
 
-Pacote arquitetural e roteiro de homologação. Revisão: 30/10/2026 (BRT).
+Pacote arquitetural e roteiro de homologação. Revisão: 31/10/2026 (BRT).
 O estado descrito é o ambiente acadêmico implantado. A matriz de validação diferencia
 implementação, evidência observada e pendências; documentação não substitui um teste operacional.
+
+## PDF para enviar à instituição
+
+[Documento único de entrega ao Portal](../../output/pdf/fiap-fase3-entrega-portal.pdf):
+versão para submissão, com os quatro repositórios, documentação, confirmação do
+avaliador e vídeo de 13min29s. A [matriz de validação](VALIDACAO.md) apresenta os testes e limites observados.
+[Como atualizar a entrega](ENTREGA.md).
+
+## Acesso rápido
+
+[Comece aqui: Postman, massas, seed, Grafana, PR e deploy](COMECE-AQUI.md).
+
+[Baixar PDFs individuais](../../output/pdf/separados/) e consultar diagramas em [diagramas](diagramas/). Não é necessário baixar ZIP.
+
+[Massa já cadastrada e ambiente Postman](MASSA-PRONTA.md).
 
 ## Leitura e apresentação
 
@@ -43,7 +58,15 @@ tabelas nem dados de clientes. Nenhuma credencial ou dado de cliente integra est
 
 [PDF técnico desta revisão](../../output/pdf/fiap-fase3-dossie-tecnico.pdf).
 Os textos usam A4; os quatro diagramas usam páginas A3 para preservar a legibilidade.
-O PDF é um dossiê pré-entrega: o vídeo e as lacunas técnicas continuam pendentes.
+O dossiê complementa o PDF único de links exigido para o Portal; o vídeo já está incluído na entrega.
 
 Para reproduzir a partir da raiz do repositório, usar Python com Pillow/ReportLab e Graphviz:
 `python3 docs/fase3/gerar-diagramas.py` e `python3 docs/fase3/gerar-dossie.py`.
+
+## Arquivos separados
+
+Os PDFs individuais ficam em `output/pdf/separados/`, gerados por
+`python3 docs/fase3/gerar-separados.py`. Incluem arquitetura, sequências, modelo de dados,
+cada RFC/ADR, matriz, roteiro simples e folha de entrega. Diagramas PNG/SVG e fontes Mermaid
+continuam em `docs/fase3/diagramas/`. Os PDFs e fontes editáveis estão publicados individualmente neste repositório.
+O enunciado continua exigindo vídeo e PDF único de links para o Portal.

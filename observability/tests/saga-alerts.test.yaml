@@ -1,0 +1,43 @@
+rule_files:
+- saga-alerts.promtool.yaml
+evaluation_interval: 1m
+tests:
+- interval: 1m
+  input_series:
+  - series: workshop_events_consumed_total{namespace="homolog",job="oficina-execution-management",type="estimate.rejected",outcome="failure"}
+    values: 0 0 1 2 3 4 5 5 5 5 5 5 5 5 5 5 5 5 5 5 5 5 5 5 5
+  - series: workshop_events_consumed_total{namespace="homolog",job="oficina-billing-management",type="parts.reserved",outcome="success"}
+    values: 0+5x24
+  - series: workshop_saga_orders{namespace="homolog",state="manual_review",pod="a"}
+    values: 0 0 1 1 1 1 0 0 0 0 0 0 0 0
+  - series: workshop_saga_orders{namespace="homolog",state="waiting_customer",pod="a"}
+    values: 9x24
+  - series: up{namespace="homolog",job="oficina-billing-management"}
+    values: 1 0 0 0 0 0 1 1 1 1 1 1
+  promql_expr_test:
+  - expr: count(ALERTS{alertname=~"Saga.*|Microservice.*",alertstate="firing"}) or vector(0)
+    eval_time: 0m
+    exp_samples:
+    - labels: '{}'
+      value: 0
+  # Falha persistente de compensação dispara; sucesso e espera do cliente nunca disparam.
+  - expr: count by(alertname, job, type) (ALERTS{alertname=~"SagaEvent.*|SagaComp.*",alertstate="firing"})
+    eval_time: 8m
+    exp_samples:
+    - labels: '{alertname="SagaEventProcessingFailure",job="oficina-execution-management",type="estimate.rejected"}'
+      value: 1
+    - labels: '{alertname="SagaCompensationFailure",job="oficina-execution-management",type="estimate.rejected"}'
+      value: 1
+  - expr: count by(alertname) (ALERTS{alertname=~"SagaManual.*|Microservice.*",alertstate="firing"})
+    eval_time: 5m
+    exp_samples:
+    - labels: '{alertname="SagaManualReviewPending"}'
+      value: 1
+    - labels: '{alertname="MicroserviceTargetDown"}'
+      value: 1
+  # Resolvem quando a causa some.
+  - expr: count(ALERTS{alertname=~"Saga.*|Microservice.*",alertstate="firing"}) or vector(0)
+    eval_time: 24m
+    exp_samples:
+    - labels: '{}'
+      value: 0

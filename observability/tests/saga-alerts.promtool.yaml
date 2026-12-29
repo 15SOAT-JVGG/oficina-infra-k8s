@@ -1,0 +1,39 @@
+groups:
+- name: oficina.saga
+  rules:
+  - alert: SagaEventProcessingFailure
+    expr: "sum by(namespace, job, type) (increase(workshop_events_consumed_total{outcome=\"failure\"}[5m])) > 0"
+    for: 2m
+    labels:
+      severity: warning
+      service: oficina-saga
+    annotations:
+      summary: Evento da Saga falhando no consumo
+      description: "{{ $labels.job }} falhou ao processar {{ $labels.type }} em {{ $labels.namespace }}. A mensagem é retentada e vai para a DLQ após cinco tentativas; procure o erro no trace pelo saga.id."
+  - alert: SagaCompensationFailure
+    expr: "sum by(namespace, job, type) (increase(workshop_events_consumed_total{outcome=\"failure\",type=~\"estimate[.](rejected|expired)|parts[.](released|reservation-failed)\"}[15m])) >= 3"
+    for: 1m
+    labels:
+      severity: critical
+      service: oficina-saga
+    annotations:
+      summary: Compensação da Saga não conclui
+      description: "{{ $labels.job }} falhou três ou mais vezes em {{ $labels.type }} em {{ $labels.namespace }}. A reserva ou o cancelamento segue pendente e exige intervenção."
+  - alert: SagaManualReviewPending
+    expr: "max by(namespace) (workshop_saga_orders{state=\"manual_review\"}) > 0"
+    for: 1m
+    labels:
+      severity: warning
+      service: oficina-saga
+    annotations:
+      summary: OS aguardando revisão manual
+      description: "{{ $value }} OS em {{ $labels.namespace }} falharam depois de iniciada a execução e não são canceladas automaticamente."
+  - alert: MicroserviceTargetDown
+    expr: "up{job=~\"oficina-(billing|execution)-management\"} == 0"
+    for: 3m
+    labels:
+      severity: critical
+      service: oficina-saga
+    annotations:
+      summary: Microsserviço sem coleta de métricas
+      description: "{{ $labels.job }} em {{ $labels.namespace }} não responde ao Prometheus há 3 minutos."

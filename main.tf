@@ -147,7 +147,7 @@ resource "aws_eks_addon" "metrics_server" {
   cluster_name = aws_eks_cluster.main.name
   addon_name   = "metrics-server"
 
-  depends_on = [aws_eks_node_group.main]
+  depends_on = [aws_eks_node_group.main, aws_eks_node_group.sonarqube]
 }
 
 # EBS CSI uses the shared LabRole because Learner Lab cannot create a dedicated

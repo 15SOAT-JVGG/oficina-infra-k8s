@@ -1,37 +1,41 @@
-# Folha de entrega - preencher após o vídeo
+# Entrega no Portal - Fase 3
 
-**Estado: preparação. Ainda não é uma submissão final.** O usuário confirmou que gravará o
-vídeo depois de concluir os requisitos técnicos. Não há link de vídeo atual da Fase 3.
+[PDF único para enviar à instituição](../../output/pdf/fiap-fase3-entrega-portal.pdf).
+
+O PDF reúne os links exigidos pelo enunciado: quatro repositórios, vídeo de até 15 minutos,
+documentação arquitetural e confirmação do avaliador. Os documentos separados e o dossiê
+continuam disponíveis para consulta; não é necessário anexar um ZIP.
+
+## Vídeo
+
+[FIAP - 16SOAT - Demonstração Fase 3](https://youtu.be/hgZPRw7hWeA), **13min29s**.
+Acesso e duração conferidos nos metadados do YouTube. O autor confirmou que mostrou logs
+e traces em execução. A [matriz](VALIDACAO.md) separa essa confirmação da evidência técnica dos workflows.
 
 ## Repositórios
 
-1. https://github.com/15SOAT-JVGG/oficina-lambda-auth
-2. https://github.com/15SOAT-JVGG/oficina-infra-k8s
-3. https://github.com/15SOAT-JVGG/oficina-infra-db
-4. https://github.com/15SOAT-JVGG/oficina-app
+1. [oficina-lambda-auth](https://github.com/15SOAT-JVGG/oficina-lambda-auth)
+2. [oficina-infra-k8s](https://github.com/15SOAT-JVGG/oficina-infra-k8s)
+3. [oficina-infra-db](https://github.com/15SOAT-JVGG/oficina-infra-db)
+4. [oficina-app](https://github.com/15SOAT-JVGG/oficina-app)
 
-## Documentação
+## Acessos e comprovação
 
-- Índice: https://github.com/15SOAT-JVGG/oficina-infra-k8s/tree/homolog/docs/fase3
-- Componentes, sequências, ER, RFCs, ADRs e validação: arquivos vinculados no índice.
-- Swagger: https://dcs5hfax0e.execute-api.us-east-1.amazonaws.com/q/swagger-ui/
-- OpenAPI: https://dcs5hfax0e.execute-api.us-east-1.amazonaws.com/q/openapi?format=json
-- Grafana: https://dcs5hfax0e.execute-api.us-east-1.amazonaws.com/observability/
+- [Documentos, diagramas, RFCs e ADRs](README.md).
+- [Validação final e limites do Lab](VALIDACAO.md).
+- [Roteiro com documentos, pipelines e demonstração de réplicas](ROTEIRO-VIDEO.md).
+- [Coleção de 12 requisições e massas prontas](COMECE-AQUI.md).
+- [PR de implementação com CI aprovado](https://github.com/15SOAT-JVGG/oficina-app/pull/90).
+- [Deploy completo aprovado](https://github.com/15SOAT-JVGG/oficina-app/actions/runs/41254012718).
+- [Auditoria final de observabilidade](https://github.com/15SOAT-JVGG/oficina-infra-k8s/actions/runs/41254775789).
+- [Seed/carga/HPA](https://github.com/15SOAT-JVGG/oficina-app/actions/workflows/homolog-simulation.yml).
 
-Os links de homologação dependem da sessão/recursos do Learner Lab e devem ser conferidos
-antes da entrega. Login do Grafana usa admin e secret protegido; a senha não integra o PDF.
+`soat-architecture` foi reconfirmado nos quatro repositórios via API do GitHub.
+A homologação foi validada antes do encerramento do Learner Lab solicitado pelo responsável.
+Swagger e Grafana dependem de infraestrutura ativa; vídeo, código, documentos e evidências permanecem no GitHub/YouTube.
 
-## Acesso do avaliador
+## Regeneração
 
-A consulta ao GitHub confirmou `soat-architecture` com acesso aos quatro repositórios em
-30/10/2026 (BRT). Reconfirmar esse acesso antes de enviar o PDF no Portal do Aluno.
-
-## Pendências finais
-
-- Vídeo atual (YouTube/Vimeo, público ou não listado, até 15 minutos): **pendente de gravação pelo usuário**.
-- Fechar pendências técnicas registradas na matriz de validação.
-- Completar links dos READMEs e promover/documentar a revisão nos quatro repositórios.
-- Gerar PDF único com quatro links, vídeo, documentação e confirmação do avaliador.
-
-O dossiê arquitetural desta revisão pode apoiar a apresentação, mas não substitui o PDF
-final enquanto o vídeo e as pendências de conformidade estiverem em aberto.
+Editar [entrega-portal.json](entrega-portal.json) e executar
+`python3 docs/fase3/gerar-entrega-portal.py` com ReportLab instalado.
+Não incluir credenciais, tokens ou senhas no PDF.
