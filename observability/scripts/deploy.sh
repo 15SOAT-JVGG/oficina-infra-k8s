@@ -7,6 +7,7 @@ source "$observability_dir/helm/versions.env"
 
 : "${AWS_REGION:?AWS_REGION is required}"
 : "${GRAFANA_ADMIN_PASSWORD:?Set the protected GRAFANA_ADMIN_PASSWORD GitHub Environment secret}"
+[[ "$AWS_REGION" =~ ^[a-z]{2}(-[a-z]+)+-[0-9]$ ]] || { echo "Invalid AWS region" >&2; exit 2; }
 cluster_name="${EKS_CLUSTER_NAME:-oficina}"
 [[ "$cluster_name" =~ ^[a-zA-Z0-9_-]+$ ]] || { echo "Invalid cluster name" >&2; exit 2; }
 
@@ -52,11 +53,17 @@ trap diagnose_observability_failure ERR
 
 echo "Learner Lab storage: emptyDir; telemetry history is lost when pods are replaced."
 
+# The CloudWatch datasource must query the region where the queues live.
+monitoring_values="$(mktemp)"
+trap 'rm -f "$monitoring_values"' EXIT
+sed "s/defaultRegion: .*/defaultRegion: $AWS_REGION/" \
+  "$observability_dir/helm/kube-prometheus-stack-values.yaml" > "$monitoring_values"
+
 # Install Prometheus Operator first because later app/rule manifests use its CRDs.
 helm upgrade --install oficina-monitoring prometheus-community/kube-prometheus-stack \
   --version "$KUBE_PROMETHEUS_STACK_VERSION" \
   --namespace observability \
-  --values "$observability_dir/helm/kube-prometheus-stack-values.yaml" \
+  --values "$monitoring_values" \
   --set-string "grafana.grafana\\.ini.server.root_url=$grafana_root_url" \
   --wait --timeout 15m --history-max 10
 
