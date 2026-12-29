@@ -1,0 +1,22 @@
+# O OS mantém o próprio ServiceMonitor no repositório dele. Este cobre os serviços da Fase 4 de uma vez:
+# só o Service de gerenciamento de cada um tem a porta `management`, então o do gateway fica de fora.
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: oficina-microservices
+  namespace: observability
+  labels:
+    release: oficina-monitoring
+spec:
+  namespaceSelector:
+    matchNames: [homolog, production]
+  selector:
+    matchExpressions:
+      - key: app.kubernetes.io/name
+        operator: In
+        values: [oficina-billing, oficina-execution]
+  endpoints:
+    - port: management
+      path: /q/metrics
+      interval: 30s
+      scrapeTimeout: 10s

@@ -102,6 +102,8 @@ HOMOLOG_API_BASE_URL="$gateway_url" python3 "$observability_dir/scripts/apply-pr
 
 kubectl apply -f "$observability_dir/rules/cluster-alerts.yaml"
 kubectl apply -f "$observability_dir/rules/work-order-alerts.yaml"
+kubectl apply -f "$observability_dir/rules/saga-alerts.yaml"
+kubectl apply -f "$observability_dir/servicemonitors/microservices.yaml"
 kubectl create configmap oficina-cluster-overview-dashboard \
   --namespace observability \
   --from-file=cluster-overview.json="$observability_dir/dashboards/cluster-overview.json" \
@@ -111,6 +113,13 @@ kubectl create configmap oficina-cluster-overview-dashboard \
 kubectl create configmap oficina-api-overview-dashboard \
   --namespace observability \
   --from-file=api-overview.json="$observability_dir/dashboards/api-overview.json" \
+  --dry-run=client -o yaml \
+  | kubectl label --local -f - grafana_dashboard=1 -o yaml \
+  | kubectl apply -f -
+
+kubectl create configmap oficina-saga-overview-dashboard \
+  --namespace observability \
+  --from-file=saga-overview.json="$observability_dir/dashboards/saga-overview.json" \
   --dry-run=client -o yaml \
   | kubectl label --local -f - grafana_dashboard=1 -o yaml \
   | kubectl apply -f -
