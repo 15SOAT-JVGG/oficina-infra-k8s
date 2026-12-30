@@ -51,6 +51,10 @@ on:
         required: false
       AUTHORIZER_TEST_CUSTOMER_CPF:
         required: false
+    outputs:
+      gateway_url:
+        description: Public URL of the reconciled Gateway, used by the callers' smoke tests.
+        value: ${{ jobs.reconcile.outputs.gateway_url }}
 
 permissions:
   contents: read
