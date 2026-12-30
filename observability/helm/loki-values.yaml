@@ -28,7 +28,7 @@ singleBinary:
     enabled: false
   resources:
     requests:
-      cpu: 200m
+      cpu: 75m
       memory: 512Mi
     limits:
       cpu: 750m
